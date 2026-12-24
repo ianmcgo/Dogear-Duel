@@ -3,12 +3,13 @@ import { makeArena } from './arena.js';
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), modal = $('#modal'), fly = $('#fly');
 const { byId, base, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY } = Sim;
-const VERSION = 6;
+const VERSION = 7;
 const LINKS = [
   { name: 'Website', url: 'https://ianmcgo.github.io/website/' },
   { name: 'Patreon', url: 'https://www.patreon.com/cw/ianmcg' }
 ];
 const NEWS = [
+  { v: 7, date: 'December 24, 2026', did: ['Tap a card in Cards and deck or Card Dex to zoom in. The monster pops up and moves like it does in a duel, and so do the rival\'s cards you peek at.', 'Sort Cards and deck and Card Dex by color, name or rarity.', 'Card Dex has its own page for shiny cards, with its own percent.', 'Uncommon cards have a blue border and rare cards a gold one.', 'Upgraded cards keep their full size picture.'] },
   { v: 6, date: 'December 24, 2026', did: ['When a clash ties, both sides roll dice for their card. One roll of 4 or more saves it. Commons roll 1 die, uncommons 2, rares 3, and shiny cards 1 extra.', 'The duel screen is clearer. The round number shows briefly before the reveal, and statuses no longer stretch the boxes.', 'Each round, both sides roll a d4 and show that many random cards from their hand. This replaces the oldest card always being face up.', 'How to play has moved to Settings.', 'Wins pay more and most rivals have a little less HP, to make up for cards lost to dice.'] },
   { v: 5, date: 'December 24, 2026', did: ['Shiny cards: 1 pack in 4 has one, and 1 in 10 has two.', 'God Pack: 1 pack in 100 has three shiny cards.', 'Card Dex marks the cards you have found as shiny.'] },
   { v: 4, date: 'December 24, 2026', did: ['Shredding duplicates now gives scraps instead of coins.', 'Spend 3 scraps to improve a random stat on a card, or 5 to add a random ability.', 'Upgraded cards are named after their upgrades, like Hop In of Power 2 and Speed.', 'New opening screen with Start and Load.', 'Settings shows this list and the links.', 'You start with one deck spot. Buy more on the Cards and deck screen: 10 coins, then 15, then 20.', 'New Card Dex shows every card you have ever found. Cards and deck shows only cards you own.', 'Menus are tidier and fit on a phone screen.'] },
@@ -43,7 +44,13 @@ function found(b, had = [], glossy = []) {
   b.dex = uniq([...had, ...b.shiny, ...all]);
   return b;
 }
-const share = () => Math.floor(save.dex.length / Sim.CARDS.length * 100);
+const share = k => Math.floor(save[k].length / Sim.CARDS.length * 100);
+const SORTS = { ink: 'Color', name: 'A to Z', rare: 'Rarity' };
+const sorted = a => {
+  const by = (x, y) => byId[x.id].n.localeCompare(byId[y.id].n), r = c => 'RUC'.indexOf(c.r), k = save.set.sort;
+  return k === 'name' ? a.slice().sort(by) : k === 'rare' ? a.slice().sort((x, y) => r(x) - r(y) || by(x, y)) : a;
+};
+const sorter = () => `<div class="sorts" role="group" aria-label="Sort cards"><span>Sort</span>${Object.entries(SORTS).map(([k, t]) => `<button class="chip" id="o-${k}" data-sort="${k}" aria-pressed="${(save.set.sort || 'ink') === k}">${t}</button>`).join('')}</div>`;
 if (kept?.v === 2) { lockSpots(save, kept); found(save, kept.dex, kept.shiny); }
 if (!decksOk(save)) save.cur = 0;
 function decksOk(b) { return !!(b.all ? b.pdecks : b.decks)[b.cur]; }
@@ -129,6 +136,7 @@ function card(id, { side = 'r', tag = 'button', cls = '', attr = '' } = {}) {
 const back = (ink, tag = 'div') => `<${tag} class="card back ink-${ink}"><div class="stock">${Art.ink(ink, 60)}</div></${tag}>`;
 const gleam = new IntersectionObserver(a => { for (const e of a) e.isIntersecting ? e.target.classList.add('on') : (e.target.classList.remove('on'), e.target.isConnected || gleam.unobserve(e.target)); });
 function paint(root) {
+  for (const k of ['snug', 'tight', 'tiny']) for (const e of $$('.card.up .stock', root).filter(e => e.scrollHeight > e.clientHeight + 1)) e.classList.add(k);
   for (const f of $$('.foil', root)) gleam.observe(f);
   for (const im of $$('img[data-art]', root)) {
     const id = im.dataset.art; im.removeAttribute('data-art');
@@ -221,7 +229,7 @@ const overPay = () => over().reduce((n, i) => n + extra(i) * pay(i), 0);
 const overBtn = () => !save.all && !save.duel && overPay() ? `<button class="btn" data-over id="over">Shred extras past ${RULES.copies}, get ${scraps(overPay())}</button>` : '';
 function entry(id) {
   const c = byId[id], own = save.own[id] || 0, n = inDeck(deck(), id), room = n < has(id) && likes(deck(), id) < RULES.copies;
-  return `<div class="own">${card(id, { cls: (n ? 'in' : '') + (save.fresh.includes(id) ? ' new' : ''), attr: `data-put="${id}" id="g-${id}"` })}
+  return `<div class="own">${card(id, { cls: (n ? 'in' : '') + (save.fresh.includes(id) ? ' new' : ''), attr: `data-look="${id}" id="g-${id}"` })}
 <div class="ct"><button data-cut="${id}" id="c-${id}" aria-label="Take out ${c.n}" ${n ? '' : 'disabled'}>&minus;</button><span><b>${n}</b> in deck<small>${save.all ? 'All unlocked' : `You own ${own}`}</small></span><button data-put="${id}" id="p-${id}" aria-label="Add ${c.n}" ${room ? '' : 'disabled'}>+</button></div>
 ${save.all ? '' : `<button class="sh ${(c.up?.n || 0) >= ECON.ups ? 'done' : 'upg'}" data-up="${id}" id="u-${id}">${(c.up?.n || 0) >= ECON.ups ? 'Fully upgraded' : 'Upgrade'}</button>`}${!save.all && bulk(id) > 1 ? `<button class="sh" data-shred="${id}" id="s-${id}" ${spare(id) ? '' : 'disabled'} aria-label="Shred one ${c.n} for ${plural(pay(id), 'scrap')}">${spare(id) ? `Shred one, get ${scraps(pay(id))}` : why(id)}</button>` : ''}</div>`;
 }
@@ -230,12 +238,13 @@ const mine = c => save.all ? [c.id] : Object.keys(save.own).filter(i => base(i) 
 function builder() {
   screen = 'deck'; parade++;
   const d = deck();
-  const list = Sim.CARDS.filter(c => filt === 'all' || (filt === 'in' ? likes(d, c.id) : filt === 'up' || filt === 'shiny' || (filt === 'dup' ? !save.all && bulk(c.id) > 1 : c.ink === filt))).flatMap(c => { const m = mine(c); return m.filter(i => filt === 'in' ? d.includes(i) : filt === 'up' || filt === 'shiny' ? byId[i][filt] : true); });
+  const list = sorted(Sim.CARDS).filter(c => filt === 'all' || (filt === 'in' ? likes(d, c.id) : filt === 'up' || filt === 'shiny' || (filt === 'dup' ? !save.all && bulk(c.id) > 1 : c.ink === filt))).flatMap(c => { const m = mine(c); return m.filter(i => filt === 'in' ? d.includes(i) : filt === 'up' || filt === 'shiny' ? byId[i][filt] : true); });
   const y = $('.page')?.scrollTop || 0, kinds = Object.keys(Sim.owned(save.own)).length;
   const cnt = k => d.filter(i => byId[i].ink === k).length;
   const rows = Sim.CARDS.flatMap(c => [...new Set(d.filter(i => base(i) === c.id))]).map(i => byId[i]);
   html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Cards and deck</h2>${save.all ? purseTag() : scrapTag()}${between() && ready(d) ? '<button class="btn go" data-go="rivals">Done</button>' : '<button class="btn" data-go="title">Main menu</button>'}</div>
 <div class="build"><div><div class="filt" role="group" aria-label="Filter cards">${[['all', 'All'], ['in', 'In deck'], ['dup', 'Duplicates'], ['up', 'Upgraded'], ['shiny', 'Shiny'], ...Object.keys(INKS).map(k => [k, Art.ink(k, 18) + INKS[k].name])].map(([k, t]) => `<button class="chip" id="f-${k}" data-filt="${k}" aria-pressed="${filt === k}">${t}</button>`).join('')}</div>
+${sorter()}
 ${list.length ? '' : `<p class="note">${filt === 'shiny' ? 'No shiny cards yet. They turn up in booster packs.' : filt === 'up' ? 'No upgrades yet. Shred duplicates for scraps, then upgrade a card.' : filt === 'dup' ? 'No duplicates yet. Booster packs can hold cards you already own.' : 'No cards here yet.'}</p>`}
 <div class="grid">${list.map(entry).join('')}</div></div>
 <aside class="side panel"><h3><span>Deck ${save.cur + 1}</span><span style="${d.length === RULES.deck ? '' : 'color:var(--red)'}">${d.length} of ${RULES.deck}</span></h3>
@@ -246,11 +255,32 @@ ${list.length ? '' : `<p class="note">${filt === 'shiny' ? 'No shiny cards yet. 
   $('.build .filt [aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   $('.page').scrollTop = y;
 }
+let dexTab = 'dex';
 function dex() {
   screen = 'dex'; parade++;
-  const got = Sim.CARDS.filter(c => save.dex.includes(c.id));
-  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Card Dex</h2><span class="purses"><span class="purse pct panel"><b>${share()}%</b><small>found</small></span></span><button class="btn" data-go="title">Main menu</button></div>
-<div class="grid">${got.map(c => `<div class="own">${card(save.shiny.includes(c.id) ? Sim.gloss(c.id) : c.id, { tag: 'div' })}${save.shiny.includes(c.id) ? `<p class="shf">${STAR}Shiny found</p>` : ''}</div>`).join('')}</div></div></main>`);
+  const glossy = dexTab === 'shiny', got = sorted(Sim.CARDS.filter(c => save[dexTab].includes(c.id))), y = $('.page')?.scrollTop || 0;
+  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Card Dex</h2><span class="purses"><span class="purse pct panel"><b>${share(dexTab)}%</b><small>${glossy ? 'shiny' : 'found'}</small></span></span><button class="btn" data-go="title">Main menu</button></div>
+<div class="tabs2" role="group" aria-label="Card Dex pages">${[['dex', 'Cards'], ['shiny', `${STAR}Shiny`]].map(([k, t]) => `<button class="chip" id="x-${k}" data-dex="${k}" aria-pressed="${dexTab === k}">${t}<small>${save[k].length} of ${Sim.CARDS.length}</small></button>`).join('')}</div>
+${sorter()}
+${got.length ? '' : '<p class="note">No shiny cards found yet. They turn up in booster packs.</p>'}
+<div class="grid">${got.map(c => { const id = glossy ? Sim.gloss(c.id) : c.id; return `<div class="own">${card(id, { attr: `data-look="${id}" id="g-${id}"` })}</div>`; }).join('')}</div></div></main>`);
+  $('.page').scrollTop = y;
+}
+async function look(id, side = 'r') {
+  const c = byId[id];
+  click('flip');
+  open(`<h2>${side === 'l' && duel ? `${duel.r.name} holds` : RARITY[c.r] + (c.shiny ? ', shiny' : '')}</h2><div class="one look">${card(id, { tag: 'div', side })}</div><div class="menu"><button class="btn go" data-close>Back</button></div>`);
+  const pic = $('.look .pic', modal), parts = await Art.cutout(c.c, Art.variant(id), 512);
+  if (!pic.isConnected) return;
+  const pup = document.createElement('div'), lean = document.createElement('div');
+  pup.className = 'pup'; lean.className = 'lean'; pup.append(lean);
+  parts.forEach((p, i) => {
+    const leaf = document.createElement('div'), k = document.createElement('canvas');
+    leaf.className = 'leaf'; leaf.style.setProperty('--i', i);
+    k.width = p.width; k.height = p.height; k.getContext('2d').drawImage(p, 0, 0);
+    leaf.append(k); lean.append(leaf);
+  });
+  $('img', pic).replaceWith(pup); Sound.fx('pop');
 }
 function put(id) {
   const d = deck(), n = inDeck(d, id), full = likes(d, id) >= RULES.copies;
@@ -314,7 +344,7 @@ function improve(kind, id) {
   store(); click('good'); redraw(); bench(to, id);
 }
 function redraw() {
-  const f = document.activeElement?.id; (screen === 'shop' ? shop : screen === 'rivals' ? rivals : builder)();
+  const f = document.activeElement?.id; (screen === 'shop' ? shop : screen === 'rivals' ? rivals : screen === 'dex' ? dex : builder)();
   const e = f && document.getElementById(f); if (e) (e.disabled ? e.closest('.own')?.querySelector('button') : e)?.focus({ preventScroll: true });
 }
 function auto() {
@@ -493,7 +523,7 @@ function readSave(j) {
   n.decks = Array.isArray(x.decks) && x.decks.length ? x.decks.slice(0, SPOTS).map(d => ids(d, RULES.deck) ? [...d] : []) : [[]]; n.pdecks = three(x.pdecks); n.duel = n.live ? goodDuel(x.duel) : null; n.pduel = goodDuel(x.pduel);
   found(n, plainIds(x.dex), plainIds(x.shiny)); lockSpots(n, x); if (!decksOk(n)) n.cur = 0; if (n.duel && !n.decks[n.duel.d]) n.duel.d = 0;
   const s = x.set || {}, vol = (v, or) => num(v, 0, 100, or);
-  n.set = { music: vol(s.music, save.set.music), sfx: vol(s.sfx, save.set.sfx), speed: [.75, 1, 1.6, 2.6].includes(+s.speed) ? +s.speed : 1, calm: s.calm === true };
+  n.set = { music: vol(s.music, save.set.music), sfx: vol(s.sfx, save.set.sfx), speed: [.75, 1, 1.6, 2.6].includes(+s.speed) ? +s.speed : 1, calm: s.calm === true, ...(Object.hasOwn(SORTS, s.sort) ? { sort: s.sort } : {}) };
   return n;
 }
 let saver = null;
@@ -829,7 +859,10 @@ function route(t) {
   if ('play' in d) { Sound.wake(); return commit(d.play === 'burst'); }
   if (d.put) return put(d.put);
   if (d.cut) return cut(d.cut);
-  if (d.peek) { click('flip'); return open(`<h2>${duel.r.name} holds</h2><div class="one">${card(d.peek, { tag: 'div', side: 'l' })}</div><div class="menu"><button class="btn go" data-close>Back</button></div>`); }
+  if (d.peek) return look(d.peek, 'l');
+  if (d.look) return look(d.look);
+  if (d.sort) { click('tick'); save.set.sort = d.sort; store(); return redraw(); }
+  if (d.dex) { click('tick'); dexTab = d.dex; $('.page').scrollTop = 0; return redraw(); }
   if (d.shred) return shred(d.shred);
   if (d.sure) return shred(d.sure, true);
   if (d.up) { click('tick'); return bench(d.up); }

@@ -52,7 +52,9 @@ Raise `VERSION` in `game.js` and the number in `version.json` together, and add 
 
 ## Card Dex
 
-`save.dex` lists every base card ever owned and only grows. Cards and deck shows owned cards only; the Dex screen shows found cards and the percent of all cards found.
+`save.dex` lists every base card ever owned and only grows. Cards and deck shows owned cards only; the Dex screen shows found cards and the percent of all cards found. It has a second page for shiny cards with its own percent. Both screens sort by `save.set.sort`: `ink`, `name` or `rare`.
+
+Tapping a card on either screen, or a card the rival shows in a duel, opens `look()`. It rebuilds the monster from the same three paper layers the 3D book uses, animated in CSS. Border colors mark rarity: blue for uncommon, gold for rare. Shiny cards keep the rainbow edge with the rarity color inside it.
 
 ## Shiny cards
 

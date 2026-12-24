@@ -22,7 +22,7 @@ v=await S();A.equal(v.bank,300-130);A.equal(Object.values(v.own).reduce((a,b)=>a
 await p.click('.dlg .menu [data-go=shop]');await p.waitForTimeout(200);await s('shop2');
 await menu('deck');await p.waitForTimeout(500);await s('deck');
 await p.evaluate(()=>{const s=__qa.save();s.own.frog1=5;s.own.moth1=2});await p.click('[data-filt=dup]');await p.click('[data-clear]');
-for(let i=0;i<3;i++)await p.click('#p-frog1');A(await p.isDisabled('#p-frog1'));await p.click('#g-frog1');A.match(await p.textContent('.toast'),/up to 3/);
+for(let i=0;i<3;i++)await p.click('#p-frog1');A(await p.isDisabled('#p-frog1'));await p.click('#g-frog1');await p.waitForSelector('.look .pup .leaf >> nth=2');A.equal((await S()).decks[0].length,3);await p.waitForTimeout(1200);await s('look');await p.click('[data-close]');for(const k of ['name','rare','ink']){await p.click('#o-'+k);A.equal((await S()).set.sort,k)}
 v=await S();A.equal(v.decks[0].filter(x=>x=='frog1').length,3);
 const c0=v.bank;await p.click('#s-frog1');v=await S();A.equal(v.own.frog1,4);A.equal(v.bank,c0);A.equal(v.scraps,1);
 await p.click('#c-frog1');v=await S();A.equal(v.decks[0].length,2);await p.click('#over');v=await S();A(Object.values(v.own).every(n=>n<=3));
@@ -47,7 +47,7 @@ await p.evaluate(()=>{const s=__qa.save();s.seen=true;s.live=true;s.stage=3;s.ru
 await p.click('[data-duel]:not([disabled])');await p.waitForFunction(()=>__qa.state().busy===false,null,{timeout:25000});await p.waitForTimeout(500);await s('duel');{const id=await p.$eval('.hand .card.up',e=>[...e.parentNode.children].indexOf(e)).catch(()=>0);await p.keyboard.press(String(id+1));await p.waitForTimeout(400);await s('duelsel')}
 await p.evaluate(()=>{const s=__qa.save();s.duel=null});await p.click('.mn');await p.click('[data-quit]');await p.evaluate(()=>{__qa.save().duel=null});await p.click('.menu [data-go=rivals]');
 await p.click('[data-cash]');await p.waitForTimeout(300);await s('cash');v=await S();A.equal(v.run,0);A.equal(v.stage,0);A(!v.live);
-await p.evaluate(()=>{const s=__qa.save();s.own={frog1:3,owl1:3,cat1:2};s.bank=0;s.run=4;s.live=true;s.stage=2;s.decks=[[]]});await p.click('.dlg [data-go=title]');await p.click('.menu [data-go=rivals]');await p.waitForTimeout(300);await s('short');v=await S();A.equal(v.free,5);A.equal(v.bank,4);A.equal(v.stage,0);
+await p.evaluate(()=>{const s=__qa.save();s.own={frog1:3,owl1:3,cat1:2};s.dex=[...new Set([...s.dex,'frog1','owl1','cat1'])];s.bank=0;s.run=4;s.live=true;s.stage=2;s.decks=[[]]});await p.click('.dlg [data-go=title]');await p.click('.menu [data-go=rivals]');await p.waitForTimeout(300);await s('short');v=await S();A.equal(v.free,5);A.equal(v.bank,4);A.equal(v.stage,0);
 await p.click('.dlg [data-go=title]');await p.waitForTimeout(300);await s('free');await p.click('.menu [data-go=shop]');for(let i=0;i<5;i++){await p.click(i?'[data-more]':'#buy');await p.waitForSelector('.bigpack');await p.click('.rip .menu [data-rip]');await p.waitForSelector('[data-turn=all]');await p.click('[data-turn=all]');await p.waitForSelector('.menu [data-go=shop]')}
 v=await S();A.equal(v.free,0);A.equal(v.bank,4);A.equal(Object.values(v.own).reduce((a,b)=>a+b),23);
 await p.click('.dlg .menu [data-go=shop]');await p.click('.hd [data-go=title]');await p.click('.menu [data-go=set]');
