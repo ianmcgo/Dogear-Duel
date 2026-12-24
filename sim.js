@@ -1,11 +1,16 @@
 const Sim = (() => {
   const INKS = {
-    E: { name: 'Ember', shape: 'flame' },
-    T: { name: 'Tide', shape: 'drop' },
-    H: { name: 'Thorn', shape: 'leaf' },
-    D: { name: 'Dusk', shape: 'moon' },
-    B: { name: 'Bare', shape: 'fold' }
+    E: { name: 'Fire', verb: 'burns', beats: 'H' },
+    H: { name: 'Life', verb: 'blocks', beats: 'W' },
+    W: { name: 'Wind', verb: 'wears down', beats: 'G' },
+    G: { name: 'Earth', verb: 'grounds', beats: 'Z' },
+    Z: { name: 'Lightning', verb: 'shocks', beats: 'T' },
+    T: { name: 'Water', verb: 'puts out', beats: 'E' },
+    L: { name: 'Light', verb: 'lights up', beats: 'D' },
+    D: { name: 'Dark', verb: 'swallows', beats: 'L' }
   };
+  const factor = (a, b) => INKS[a].beats === b ? 2 : INKS[b].beats === a ? .5 : 1;
+  const matchup = k => ({ strong: INKS[k].beats, weak: Object.keys(INKS).find(x => INKS[x].beats === k) });
   const RULES = { safe: 4, hp: 24, hand: 4, deck: 15, ink: 8, tearFrom: 14, copies: 3 };
   const STATUS = {
     daze: 'Dazed', slow: 'Slowed', quick: 'Quick', rally: 'Rallied',
@@ -23,83 +28,123 @@ const Sim = (() => {
   const CARDS = [
     C('kiln1', 'kilnback', 'Slow Bake', 'E', 'GG.F', 3, 1, guard(['ink', 'E', 1])),
     C('kiln2', 'kilnback', 'Chimney Cough', 'E', 'F.GG', 3, 2, guard(['foe', 'bleed', 2])),
-    C('kiln3', 'kilnback', 'Crack the Oven', 'E', 'GFGF', 4, 1, burst({ E: 3 }, ['bite', 3])),
+    C('kiln3', 'kilnback', 'Crack the Oven', 'E', 'GFGF', 4, 1, burst({ E: 1, B: 2 }, ['bite', 3])),
     C('moth1', 'singemoth', 'Wing Sparks', 'E', 'F.F.', 2, 5, bite(['foe', 'bleed', 2])),
     C('moth2', 'singemoth', 'Drawn to It', 'E', '.FF.', 3, 4, show(['hurt', 1])),
-    C('moth3', 'singemoth', 'Lamp Swarm', 'E', 'FF.F', 2, 4, burst({ E: 2 }, ['foe', 'bleed', 3])),
+    C('moth3', 'singemoth', 'Lamp Swarm', 'E', 'FF.F', 2, 4, burst({ E: 1, B: 1 }, ['foe', 'bleed', 3])),
     C('mant1', 'strikemantis', 'Struck Match', 'E', 'FF..', 3, 4, when('first', bite(['stagger', 1]))),
-    C('mant2', 'strikemantis', 'Whole Matchbox', 'E', 'F..F', 2, 3, burst({ E: 2 }, ['form', 'FFFF'])),
+    C('mant2', 'strikemantis', 'Whole Matchbox', 'E', 'F..F', 2, 3, burst({ E: 1, B: 1 }, ['form', 'FFFF'])),
     C('mant3', 'strikemantis', 'Burnt Fingers', 'E', 'FF.F', 3, 3, miss(['hurt', 2])),
     C('ram1', 'brazenhorn', 'Furnace Charge', 'E', 'FG.F', 3, 2, when('behind', show(['bite', 1]))),
     C('ram2', 'brazenhorn', 'Brass Forehead', 'E', 'GF.G', 3, 2, guard(['foe', 'slow', 1])),
-    C('ram3', 'brazenhorn', 'Red Hot Stampede', 'E', 'FF.F', 4, 2, burst({ E: 3, B: 1 }, ['bite', 2], ['pierce'])),
+    C('ram3', 'brazenhorn', 'Red Hot Stampede', 'E', 'FF.F', 4, 2, burst({ E: 2, B: 2 }, ['bite', 2], ['pierce'])),
 
     C('frog1', 'puddlejack', 'Hop In', 'T', '.F.F', 3, 4, bite(['heal', 1])),
     C('frog2', 'puddlejack', 'Tea Break', 'T', 'G.GF', 2, 2, show(['heal', 1]), guard(['heal', 2])),
-    C('frog3', 'puddlejack', 'Monsoon Leap', 'T', 'F.FG', 3, 4, burst({ T: 2 }, ['heal', 4])),
+    C('frog3', 'puddlejack', 'Monsoon Leap', 'T', 'F.FG', 3, 4, burst({ T: 1, B: 1 }, ['heal', 4])),
     C('angl1', 'lanternjaw', 'Follow the Light', 'T', '.FF.', 3, 2, bite(['foe', 'slow', 1])),
     C('angl2', 'lanternjaw', 'Lamp in the Dark', 'T', 'G..F', 3, 3, show(['foe', 'open', 2])),
-    C('angl3', 'lanternjaw', 'Swallow Whole', 'T', '.FFG', 4, 1, burst({ T: 2 }, ['bite', 2], ['drain'])),
+    C('angl3', 'lanternjaw', 'Swallow Whole', 'T', '.FFG', 4, 1, burst({ T: 1, B: 1 }, ['bite', 2], ['drain'])),
     C('blot1', 'blotterpus', 'Spilled Well', 'T', 'F.GF', 2, 3, bite(['spill', 2])),
     C('blot2', 'blotterpus', 'Eight Pens', 'T', 'FFF.', 2, 3, bite(['ink', 'T', 1])),
-    C('blot3', 'blotterpus', 'Black Cloud', 'T', 'GF.G', 2, 4, burst({ T: 2 }, ['foe', 'daze', 1], ['foe', 'sag', 1])),
+    C('blot3', 'blotterpus', 'Black Cloud', 'T', 'GF.G', 2, 4, burst({ T: 1, B: 1 }, ['foe', 'daze', 1], ['foe', 'sag', 1])),
     C('tusk1', 'tuskberg', 'Cold Shoulder', 'T', 'GGF.', 3, 1, guard(['me', 'ward', 2])),
     C('tusk2', 'tuskberg', 'Calving Ice', 'T', '..FF', 4, 1),
-    C('tusk3', 'tuskberg', 'Glacier Lean', 'T', 'GFGG', 4, 1, burst({ T: 2, B: 1 }, ['me', 'ward', 3], ['foe', 'slow', 1])),
+    C('tusk3', 'tuskberg', 'Glacier Lean', 'T', 'GFGG', 4, 1, burst({ T: 1, B: 2 }, ['me', 'ward', 3], ['foe', 'slow', 1])),
 
     C('boar1', 'brambleboar', 'Hedge Rush', 'H', 'F.F.', 3, 3, bite(['ink', 'H', 1])),
     C('boar2', 'brambleboar', 'Prickly Mood', 'H', 'GG.F', 2, 2, guard(['jab', 2])),
-    C('boar3', 'brambleboar', 'Overgrown', 'H', 'FF.G', 4, 3, burst({ H: 3 }, ['bitePer', 'H'])),
+    C('boar3', 'brambleboar', 'Overgrown', 'H', 'FF.G', 4, 3, burst({ H: 1, B: 2 }, ['bitePer', 'B'])),
     C('snap1', 'snapdragonet', 'Pollen Sneeze', 'H', '.F.F', 2, 4, bite(['foe', 'daze', 1])),
     C('snap2', 'snapdragonet', 'Deep Roots', 'H', 'G.FG', 2, 2, show(['ink', 'H', 1])),
-    C('snap3', 'snapdragonet', 'Full Bloom', 'H', 'F.FF', 2, 3, burst({ H: 2 }, ['drain'])),
+    C('snap3', 'snapdragonet', 'Full Bloom', 'H', 'F.FF', 2, 3, burst({ H: 1, B: 1 }, ['drain'])),
     C('stum1', 'oldstump', 'Knothole Stare', 'H', 'G.GF', 3, 1, guard(['heal', 2])),
     C('stum2', 'oldstump', 'Fallen Bough', 'H', 'FF..', 3, 1, bite(['stagger', 1], ['heal', 1])),
-    C('stum3', 'oldstump', 'Hundred Rings', 'H', 'GFGF', 4, 1, burst({ H: 2, B: 1 }, ['heal', 3], ['me', 'ward', 2])),
+    C('stum3', 'oldstump', 'Hundred Rings', 'H', 'GFGF', 4, 1, burst({ H: 1, B: 2 }, ['heal', 3], ['me', 'ward', 2])),
     C('stag1', 'sirstagbug', 'Tiny Joust', 'H', '.FG.', 4, 4),
     C('stag2', 'sirstagbug', 'Shell Salute', 'H', 'GFG.', 3, 3, guard(['me', 'rally', 1])),
-    C('stag3', 'sirstagbug', 'Lift and Throw', 'H', 'FG.F', 4, 3, burst({ H: 2 }, ['pierce'], ['bite', 1])),
+    C('stag3', 'sirstagbug', 'Lift and Throw', 'H', 'FG.F', 4, 3, burst({ H: 1, B: 1 }, ['pierce'], ['bite', 1])),
 
     C('owl1', 'hushowl', 'Silent Pass', 'D', 'F..F', 3, 5),
     C('owl2', 'hushowl', 'Wide Awake', 'D', 'GF..', 3, 4, show(['foe', 'open', 2])),
-    C('owl3', 'hushowl', 'Midnight Hush', 'D', '.FGF', 4, 4, burst({ D: 2 }, ['foe', 'daze', 2])),
+    C('owl3', 'hushowl', 'Midnight Hush', 'D', '.FGF', 4, 4, burst({ D: 1, B: 1 }, ['foe', 'daze', 2])),
     C('spid1', 'weftspinner', 'Loose Thread', 'D', 'F.G.', 3, 3, bite(['spill', 1], ['foe', 'bleed', 1])),
     C('spid2', 'weftspinner', 'Caught in It', 'D', 'G.GF', 2, 2, guard(['foe', 'slow', 1], ['foe', 'sag', 1])),
-    C('spid3', 'weftspinner', 'Parcel Up', 'D', '.F.F', 4, 3, burst({ D: 2 }, ['first'], ['stagger', 9])),
+    C('spid3', 'weftspinner', 'Parcel Up', 'D', '.F.F', 4, 3, burst({ D: 1, B: 1 }, ['first'], ['stagger', 9])),
     C('cat1', 'crescat', 'Nine to Go', 'D', 'FF..', 2, 5, when('low', show(['bite', 2]))),
     C('cat2', 'crescat', 'Pocket Theft', 'D', '.F.F', 2, 5, bite(['steal', 1])),
-    C('cat3', 'crescat', 'Vanishing Grin', 'D', 'F.FF', 2, 5, burst({ D: 2 }, ['me', 'ward', 3])),
+    C('cat3', 'crescat', 'Vanishing Grin', 'D', 'F.FF', 2, 5, burst({ D: 1, B: 1 }, ['me', 'ward', 3])),
     C('bell1', 'bellwraith', 'Toll Once', 'D', 'G.F.', 3, 2, bite(['foe', 'sag', 1])),
     C('bell2', 'bellwraith', 'Echo', 'D', 'F.GG', 2, 2, guard(['jab', 1], ['ink', 'D', 1])),
-    C('bell3', 'bellwraith', 'Thirteenth Chime', 'D', '.FFG', 3, 2, burst({ D: 3 }, ['jab', 6])),
+    C('bell3', 'bellwraith', 'Thirteenth Chime', 'D', '.FFG', 3, 2, burst({ D: 1, B: 2 }, ['jab', 6])),
 
-    C('cran1', 'thouscrane', 'First Fold', 'B', 'F.F.', 3, 4),
-    C('cran2', 'thouscrane', 'Wish Upon', 'B', 'G..F', 3, 4, bite(['heal', 2])),
-    C('cran3', 'thouscrane', 'Thousandth Fold', 'B', 'F.FG', 4, 5, burst({ E: 1, T: 1, H: 1, D: 1 }, ['bite', 2], ['heal', 4])),
-    C('crab1', 'scissorcrab', 'Snip', 'B', 'F..F', 3, 3, bite(['spill', 1])),
-    C('crab2', 'scissorcrab', 'Along the Line', 'B', 'FG.G', 3, 2, guard(['me', 'rally', 1])),
-    C('crab3', 'scissorcrab', 'Shears Wide', 'B', 'FF.F', 2, 3, burst({ B: 3 }, ['pierce'], ['bite', 2])),
-    C('snai1', 'weightsnail', 'Hold the Page', 'B', 'GGG.', 1, 1, guard(['heal', 1], ['me', 'rally', 1])),
-    C('snai2', 'weightsnail', 'Glass Dome', 'B', 'GG.F', 2, 1, show(['me', 'ward', 1])),
-    C('snai3', 'weightsnail', 'Slow and Heavy', 'B', '.F.F', 4, 1, miss(['me', 'rally', 1])),
-    C('wyrm1', 'bookwyrm', 'Chew the Margins', 'B', 'FG.F', 2, 3, bite(['spill', 1], ['heal', 1])),
-    C('wyrm2', 'bookwyrm', 'Footnote', 'B', 'G.FG', 2, 2, guard(['foe', 'daze', 1])),
-    C('wyrm3', 'bookwyrm', 'The Last Chapter', 'B', '.FFF', 3, 2, burst({ E: 1, T: 1, H: 1, D: 1 }, ['form', 'FFFF'], ['bite', 2]))
+    C('cran1', 'thouscrane', 'First Fold', 'W', 'F.F.', 3, 4),
+    C('cran2', 'thouscrane', 'Wish Upon', 'W', 'G..F', 3, 4, bite(['heal', 2])),
+    C('cran3', 'thouscrane', 'Thousandth Fold', 'W', 'F.FG', 4, 5, burst({ W: 1, B: 3 }, ['bite', 2], ['heal', 4])),
+    C('crab1', 'scissorcrab', 'Snip', 'G', 'F..F', 3, 3, bite(['spill', 1])),
+    C('crab2', 'scissorcrab', 'Along the Line', 'G', 'FG.G', 3, 2, guard(['me', 'rally', 1])),
+    C('crab3', 'scissorcrab', 'Shears Wide', 'G', 'FF.F', 2, 3, burst({ G: 1, B: 2 }, ['pierce'], ['bite', 2])),
+    C('snai1', 'weightsnail', 'Hold the Page', 'G', 'GGG.', 1, 1, guard(['heal', 1], ['me', 'rally', 1])),
+    C('snai2', 'weightsnail', 'Glass Dome', 'G', 'GG.F', 2, 1, show(['me', 'ward', 1])),
+    C('snai3', 'weightsnail', 'Slow and Heavy', 'G', '.F.F', 4, 1, miss(['me', 'rally', 1])),
+    C('wyrm1', 'bookwyrm', 'Chew the Margins', 'L', 'FG.F', 2, 3, bite(['spill', 1], ['heal', 1])),
+    C('wyrm2', 'bookwyrm', 'Footnote', 'L', 'G.FG', 2, 2, guard(['foe', 'daze', 1])),
+    C('wyrm3', 'bookwyrm', 'The Last Chapter', 'L', '.FFF', 3, 2, burst({ L: 1, B: 3 }, ['form', 'FFFF'], ['bite', 2])),
+
+    C('mole1', 'spademole', 'Dig In', 'G', 'GF.G', 2, 2, guard(['ink', 'G', 1])),
+    C('mole2', 'spademole', 'Mound Ambush', 'G', '.FF.', 3, 3, when('behind', show(['bite', 1]))),
+    C('mole3', 'spademole', 'Cave In', 'G', 'F.FG', 4, 2, burst({ G: 1, B: 1 }, ['bite', 1], ['foe', 'daze', 1])),
+    C('golm1', 'cobblegolem', 'Stand Fast', 'G', 'GG.F', 3, 1, show(['sturdy'])),
+    C('golm2', 'cobblegolem', 'Loose Rubble', 'G', 'F.GF', 3, 1, guard(['jab', 2])),
+    C('golm3', 'cobblegolem', 'Landslide', 'G', 'GFF.', 4, 1, burst({ G: 1, B: 2 }, ['form', 'FFFF'])),
+
+    C('goos1', 'gustgoose', 'Honk', 'W', 'F.F.', 2, 5, bite(['foe', 'sag', 1])),
+    C('goos2', 'gustgoose', 'Tailwind', 'W', '.F.F', 3, 4, bite(['me', 'quick', 1])),
+    C('goos3', 'gustgoose', 'Skein Dive', 'W', 'FF.F', 3, 5, burst({ W: 1, B: 1 }, ['first'], ['bite', 1])),
+    C('kite1', 'kitesprite', 'Loose String', 'W', '.FF.', 2, 5, bite(['ink', 'W', 1])),
+    C('kite2', 'kitesprite', 'Slipstream', 'W', 'G.F.', 3, 4, guard(['me', 'quick', 1])),
+    C('kite3', 'kitesprite', 'Updraft', 'W', 'F..F', 3, 5, burst({ W: 1, B: 1 }, ['pierce'], ['heal', 2])),
+    C('mill1', 'whirlimill', 'Slow Turn', 'W', 'G.GF', 3, 2, show(['ink', 'W', 1])),
+    C('mill2', 'whirlimill', 'Four Blades', 'W', 'F.FG', 2, 3, when('edge', show(['bite', 2]))),
+    C('mill3', 'whirlimill', 'Gale Warning', 'W', 'FG.F', 3, 3, burst({ W: 1, B: 1 }, ['spill', 4], ['bite', 2])),
+
+    C('hart1', 'candlehart', 'Soft Glow', 'L', 'F.G.', 3, 4, show(['heal', 1])),
+    C('hart2', 'candlehart', 'Light the Way', 'L', '.F.F', 3, 4, show(['foe', 'open', 1])),
+    C('hart3', 'candlehart', 'Every Candle Lit', 'L', 'F.FF', 2, 4, burst({ L: 1, B: 2 }, ['prism'])),
+    C('lion1', 'sunmane', 'Morning Stretch', 'L', 'FF..', 3, 3, bite(['me', 'rally', 1])),
+    C('lion2', 'sunmane', 'Noon Glare', 'L', 'GF.F', 3, 2, show(['foe', 'sag', 1])),
+    C('lion3', 'sunmane', 'Pride of the Sun', 'L', 'FG.F', 4, 3, burst({ L: 1, B: 1 }, ['bite', 1], ['heal', 3])),
+    C('crow1', 'dawncrower', 'First Light', 'L', 'F..F', 2, 5, when('first', bite(['heal', 2]))),
+    C('crow2', 'dawncrower', 'Early Riser', 'L', '.FG.', 3, 5),
+    C('crow3', 'dawncrower', 'Wake-Up Call', 'L', 'G.FF', 2, 4, burst({ L: 1, B: 1 }, ['foe', 'daze', 1], ['bite', 1])),
+
+    C('hare1', 'jolthare', 'Static Fur', 'Z', 'F..F', 2, 5, show(['jab', 1])),
+    C('hare2', 'jolthare', 'Quick as a Flash', 'Z', 'F.F.', 3, 5, miss(['me', 'quick', 1])),
+    C('hare3', 'jolthare', 'Struck Twice', 'Z', 'FF.F', 3, 5, burst({ Z: 1, B: 1 }, ['jab', 3])),
+    C('jar1', 'stormjar', 'Loose Lid', 'Z', 'GG.F', 2, 2, guard(['jab', 1])),
+    C('jar2', 'stormjar', 'Bottled Storm', 'Z', 'G.GF', 2, 2, show(['ink', 'Z', 1]), guard(['ink', 'Z', 1])),
+    C('jar3', 'stormjar', 'Unscrew', 'Z', 'GF.F', 3, 2, burst({ Z: 1, B: 2 }, ['jab', 2], ['bitePer', 'B'])),
+    C('drum1', 'drumulus', 'Low Rumble', 'Z', 'F.G.', 4, 2),
+    C('drum2', 'drumulus', 'Drum Roll', 'Z', 'F.GF', 2, 3, bite(['me', 'rally', 1])),
+    C('drum3', 'drumulus', 'Thunderclap', 'Z', 'FG.F', 3, 2, burst({ Z: 1, B: 1 }, ['foe', 'daze', 1], ['stagger', 2])),
+    C('coil1', 'coilcobra', 'Live Wire', 'Z', 'F.F.', 2, 4, bite(['jab', 1])),
+    C('coil2', 'coilcobra', 'Short Circuit', 'Z', 'G..F', 3, 4, bite(['spill', 2])),
+    C('coil3', 'coilcobra', 'Full Charge', 'Z', '.FFG', 4, 3, burst({ Z: 1, B: 1 }, ['first'], ['pierce']))
   ];
-  const RARES = 'kiln3 ram3 angl3 tusk3 boar3 stum3 stag3 owl3 spid3 bell3 cran3 crab3 wyrm3'.split(' ');
-  const UNCOMMONS = 'kiln2 mant2 mant3 ram2 angl2 blot2 blot3 snap1 stag2 stum1 owl2 spid2 cat2 bell2 cran2 crab2 snai1 wyrm2'.split(' ');
+  const RARES = 'kiln3 ram3 angl3 tusk3 boar3 stum3 stag3 owl3 spid3 bell3 cran3 crab3 wyrm3 mole3 golm3 goos3 mill3 hart3 lion3 hare3 jar3 coil3'.split(' ');
+  const UNCOMMONS = 'kiln2 mant2 mant3 ram2 angl2 blot2 blot3 snap1 stag2 stum1 owl2 spid2 cat2 bell2 cran2 crab2 snai1 wyrm2 golm2 kite3 mill2 lion2 crow3 jar2 drum3 coil2'.split(' ');
   for (const c of CARDS) c.r = RARES.includes(c.id) ? 'R' : UNCOMMONS.includes(c.id) ? 'U' : 'C';
   const RARITY = { C: 'Common', U: 'Uncommon', R: 'Rare' };
-  const ECON = { price: 10, scrap: { C: 1, U: 2, R: 3 }, stat: 3, skill: 5, ups: 3, box: 10, boxSize: 3, slot: 15, slotStep: 5, win: 20, step: 7, volume: 5, rare: .2, shiny: { three: .01, two: .1, one: .25 }, pity: 5, lossTakesRunCoins: true, packsMidRun: false };
+  const ECON = { price: 10, scrap: { C: 1, U: 2, R: 3 }, stat: 3, skill: 5, ups: 3, box: 10, boxSize: 3, slot: 15, slotStep: 5, win: 24, step: 8, volume: 5, rare: .2, shiny: { three: .01, two: .1, one: .25 }, pity: 5, lossTakesRunCoins: true, packsMidRun: false };
   const byId = Object.fromEntries(CARDS.map(c => [c.id, c]));
   const TOP = { p: 6, s: 6 };
   const SKILLS = {
     A: bite(['heal', 1]), B: bite(['foe', 'bleed', 2]), C: bite(['foe', 'slow', 1]), D: bite(['foe', 'sag', 1]),
     E: bite(['spill', 1]), F: bite(['stagger', 1]), G: guard(['heal', 2]), H: guard(['jab', 1]),
     I: guard(['me', 'rally', 1]), J: guard(['me', 'ward', 2]), K: show(['foe', 'open', 2]), L: show(['me', 'ward', 1]),
-    M: show(['ink', 'own', 1]), N: miss(['me', 'rally', 1])
+    M: show(['ink', 'own', 1]), N: miss(['me', 'rally', 1]), O: show(['sturdy'])
   };
-  const SUFFIX = { A: 'Feeding', B: 'Fraying', C: 'Slowing', D: 'Weakness', E: 'Spilling', F: 'Stagger', G: 'Mending', H: 'Thorns', I: 'Rallying', J: 'Shelter', K: 'Sight', L: 'Warding', M: 'Ink', N: 'Grit' };
+  const SUFFIX = { A: 'Feeding', B: 'Fraying', C: 'Slowing', D: 'Weakness', E: 'Spilling', F: 'Stagger', G: 'Mending', H: 'Thorns', I: 'Rallying', J: 'Shelter', K: 'Sight', L: 'Warding', M: 'Ink', N: 'Grit', O: 'Resistance' };
   function epithet(u) {
     const a = [['Power', u.b], ['Speed', u.s], ['Guard', u.g.length], [SUFFIX[u.x], u.x ? 1 : 0]].filter(x => x[1]).sort((x, y) => y[1] - x[1]).map(([k, n]) => n > 1 ? `${k} ${n}` : k);
     return 'of ' + (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0]);
@@ -119,7 +164,6 @@ const Sim = (() => {
     if ((f.t === 'bite' || f.t === 'miss') && !bites(c)) return false;
     if (f.t === 'guard' && !c.z.includes('G')) return false;
     if (k === 'F' && c.s < 3) return false;
-    if (k === 'M' && c.ink === 'B') return false;
     return !c.fx.some(e => e.do.some(o => o[0] === op && (self ? o[1] === x && (NO_STACK.includes(x) || e.t === f.t) : e.t === f.t || op === 'stagger')));
   }
   function choices(id, kind) {
@@ -160,7 +204,10 @@ const Sim = (() => {
     puddlejack: 'Puddlejack', lanternjaw: 'Lanternjaw', blotterpus: 'Blotterpus', tuskberg: 'Tuskberg',
     brambleboar: 'Brambleboar', snapdragonet: 'Snapdragonet', oldstump: 'Old Stump', sirstagbug: 'Sir Stagbug',
     hushowl: 'Hushowl', weftspinner: 'Weftspinner', crescat: 'Crescat', bellwraith: 'Bellwraith',
-    thouscrane: 'Paper Crane', scissorcrab: 'Scissorcrab', weightsnail: 'Weightsnail', bookwyrm: 'Bookwyrm'
+    thouscrane: 'Paper Crane', scissorcrab: 'Scissorcrab', weightsnail: 'Weightsnail', bookwyrm: 'Bookwyrm',
+    spademole: 'Spademole', cobblegolem: 'Cobblegolem', gustgoose: 'Gustgoose', kitesprite: 'Kitesprite',
+    whirlimill: 'Whirlimill', candlehart: 'Candlehart', sunmane: 'Sunmane', dawncrower: 'Dawncrower',
+    jolthare: 'Jolthare', stormjar: 'Stormjar', drumulus: 'Drumulus', coilcobra: 'Coilcobra'
   };
 
   const ofRarity = k => CARDS.filter(c => c.r === k).map(c => c.id);
@@ -183,27 +230,27 @@ const Sim = (() => {
   const usable = own => Object.values(owned(own)).reduce((n, x) => n + Math.min(RULES.copies, x), 0);
 
   const RIVALS = [
-    { id: 'pim', name: 'Pim', title: 'learning to read', c: 'puddlejack', scene: 'meadow', skill: .1, hp: 16,
+    { id: 'pim', name: 'Pim', title: 'learning to read', c: 'kitesprite', scene: 'meadow', skill: .1, hp: 16,
       say: 'I only know half the words. That still counts!', win: 'You read faster than me.', lose: 'I won? I won!',
-      deck: ['frog1', 'frog2', 'frog3', 'cran1', 'snai2', 'tusk2', 'angl1', 'blot1', 'boar1', 'stag1', 'owl1', 'crab1', 'moth2', 'frog1', 'snap2'] },
-    { id: 'soot', name: 'Soot Harrow', title: 'candle maker', c: 'singemoth', scene: 'kiln', skill: .3, hp: 18,
+      deck: ['goos1', 'goos2', 'kite1', 'kite2', 'mill1', 'cran1', 'goos1', 'kite1', 'mill1', 'frog1', 'snai2', 'tusk2', 'boar1', 'crab1', 'snap2'] },
+    { id: 'soot', name: 'Soot Harrow', title: 'candle maker', c: 'singemoth', scene: 'kiln', skill: .3, hp: 17,
       say: 'Careful. Paper and I have a history.', win: 'Snuffed out. Fair enough.', lose: 'Went up lovely, that did.',
-      deck: ['moth1', 'moth2', 'moth3', 'mant1', 'mant2', 'mant3', 'kiln1', 'kiln2', 'ram1', 'ram2', 'cran1', 'crab1', 'snai3', 'moth3', 'kiln1'] },
-    { id: 'nettle', name: 'Aunt Nettle', title: 'keeper of the hedge maze', c: 'brambleboar', scene: 'meadow', skill: .45, hp: 21,
+      deck: ['moth1', 'moth2', 'moth3', 'mant1', 'mant2', 'mant3', 'kiln1', 'kiln2', 'ram1', 'ram2', 'ram1', 'crow1', 'snai3', 'moth3', 'kiln1'] },
+    { id: 'nettle', name: 'Aunt Nettle', title: 'keeper of the hedge maze', c: 'brambleboar', scene: 'meadow', skill: .45, hp: 18,
       say: 'Sit down, dear. This will only sting.', win: 'Pulled up by the roots. Good for you.', lose: 'You should have worn gloves.',
-      deck: ['boar1', 'boar2', 'snap1', 'snap2', 'snap3', 'stum1', 'stum2', 'stag1', 'stag2', 'stag3', 'cran1', 'crab2', 'wyrm1', 'boar1', 'snap3'] },
-    { id: 'vesper', name: 'Vesper Lull', title: 'night watch', c: 'hushowl', scene: 'night', skill: .55, hp: 23,
+      deck: ['boar1', 'boar2', 'snap1', 'snap2', 'snap3', 'stum1', 'stum2', 'stag1', 'stag2', 'stag3', 'mole1', 'golm1', 'kite2', 'boar1', 'snap3'] },
+    { id: 'vesper', name: 'Vesper Lull', title: 'night watch', c: 'hushowl', scene: 'night', skill: .5, hp: 19,
       say: 'Speak quietly. The cards are listening.', win: 'Morning already?', lose: 'Good night.',
-      deck: ['owl1', 'owl2', 'owl3', 'spid1', 'spid2', 'spid3', 'cat1', 'cat2', 'cat3', 'bell1', 'bell2', 'bell3', 'cran1', 'crab1', 'wyrm2'] },
-    { id: 'marl', name: 'Marl Ferry', title: 'harbour pilot', c: 'tuskberg', scene: 'harbour', skill: .6, hp: 23,
+      deck: ['owl1', 'owl2', 'owl3', 'spid1', 'spid2', 'spid3', 'cat1', 'cat2', 'cat3', 'bell1', 'bell2', 'bell3', 'owl1', 'cat1', 'wyrm2'] },
+    { id: 'marl', name: 'Marl Ferry', title: 'harbour pilot', c: 'tuskberg', scene: 'harbour', skill: .55, hp: 18,
       say: 'Tide comes in, tide goes out. You go out.', win: 'Well, that has sunk me.', lose: 'Mind the current next time.',
-      deck: ['frog1', 'frog3', 'angl1', 'angl2', 'angl3', 'blot1', 'blot2', 'blot3', 'tusk1', 'tusk2', 'tusk3', 'cran2', 'snai2', 'crab2', 'moth2'] },
-    { id: 'hatch', name: 'Dr. Hatch', title: 'mender of torn books', c: 'scissorcrab', scene: 'kiln', skill: .8, hp: 28,
+      deck: ['frog1', 'frog3', 'angl1', 'angl2', 'angl3', 'blot1', 'blot2', 'blot3', 'tusk1', 'tusk2', 'tusk3', 'cran2', 'frog3', 'tusk1', 'goos2'] },
+    { id: 'hatch', name: 'Dr. Hatch', title: 'mender of torn books', c: 'stormjar', scene: 'kiln', skill: .65, hp: 20,
       say: 'Hold still. I have only lost two patients.', win: 'I will need more glue.', lose: 'Clean cut. No scar.',
-      deck: ['crab1', 'crab2', 'crab3', 'cran1', 'cran2', 'cran3', 'wyrm1', 'wyrm2', 'snai2', 'snai3', 'blot2', 'stag2', 'cat3', 'crab1', 'kiln2'] },
-    { id: 'binder', name: 'The Binder', title: 'who sewed the book shut', c: 'bookwyrm', scene: 'night', skill: .9, hp: 30, boss: true,
+      deck: ['jar1', 'jar2', 'jar3', 'coil1', 'coil2', 'coil3', 'hare1', 'hare2', 'drum3', 'mole1', 'mole3', 'golm1', 'golm3', 'crab2', 'crab3'] },
+    { id: 'binder', name: 'The Binder', title: 'who sewed the book shut', c: 'bookwyrm', scene: 'night', skill: .85, hp: 25, boss: true,
       say: 'Every story in here ends the same way.', win: 'Then turn the page.', lose: 'The end.',
-      deck: ['wyrm1', 'wyrm2', 'wyrm3', 'cran3', 'crab3', 'moth1', 'ram3', 'owl3', 'blot3', 'stum2', 'cat3', 'mant3', 'wyrm1', 'cran1', 'tusk2'] }
+      deck: ['wyrm1', 'wyrm2', 'wyrm3', 'hart2', 'hart3', 'lion2', 'lion3', 'crow3', 'crow2', 'owl3', 'ram3', 'hare3', 'cran3', 'crab3', 'stum2'] }
   ];
 
   function rivalDeck(r, volume) {
@@ -251,7 +298,7 @@ const Sim = (() => {
       p.shown = shuffle(s, p.hand.map((_, i) => i)).slice(0, p.st.open ? RULES.hand : p.roll).sort();
     }
   }
-  const count = (p, i) => p.ink.reduce((n, x) => n + (x === i), 0);
+  const count = (p, i) => i === 'B' ? p.ink.length : p.ink.reduce((n, x) => n + (x === i), 0);
   function canPay(p, cost) {
     let any = 0, need = 0;
     for (const k in cost) {
@@ -288,7 +335,7 @@ const Sim = (() => {
       const r = {
         i, p, card, z: card.z, bite: card.p + (p.st.rally || 0) - (p.st.sag || 0),
         speed: card.s, prio: 0, pierce: false, drain: false, ward: p.st.ward || 0,
-        dazed: !!p.st.daze, burst: false, took: 0, staggered: 0, first: false, struck: false
+        dazed: !!p.st.daze, burst: false, took: 0, staggered: 0, first: false, struck: false, sturdy: false, prism: false
       };
       if (p.st.slow) r.prio -= 1;
       if (p.st.quick) r.prio += 1;
@@ -307,7 +354,7 @@ const Sim = (() => {
       if (why === 'self' || why === 'jab') r.took += n;
       ev('hurt', { who: r.i, n, why });
     };
-    const test = (r, c) => c === 'behind' ? r.p.hp < r.foe.p.hp : c === 'low' ? r.p.hp <= 8 : c === 'first' ? r.first : true;
+    const test = (r, c) => c === 'behind' ? r.p.hp < r.foe.p.hp : c === 'low' ? r.p.hp <= 8 : c === 'first' ? r.first : c === 'edge' ? factor(r.card.ink, r.foe.card.ink) > 1 : true;
     const run = (r, f) => {
       if (r.dazed || (f.if && !test(r, f.if))) return;
       for (const [op, x, y] of f.do) {
@@ -315,6 +362,7 @@ const Sim = (() => {
         else if (op === 'bitePer') { const n = Math.min(3, count(r.p, x)); if (n) { r.bite += n; ev('buff', { who: r.i, what: 'bite', n }); } }
         else if (op === 'pierce') { r.pierce = true; ev('buff', { who: r.i, what: 'pierce' }); }
         else if (op === 'drain') { r.drain = true; ev('buff', { who: r.i, what: 'drain' }); }
+        else if (op === 'sturdy' || op === 'prism') { r[op] = true; ev('buff', { who: r.i, what: op }); }
         else if (op === 'form') { r.z = x; ev('form', { who: r.i, z: x }); }
         else if (op === 'first') { r.prio += 2; ev('buff', { who: r.i, what: 'first' }); }
         else if (op === 'hurt') hurt(r, x, 'self');
@@ -357,7 +405,9 @@ const Sim = (() => {
           else if (o === 'F') { const n = Math.ceil(eff / 2); rows.push({ r: 'clash', n }); dmg += n; landed++; }
           else { rows.push({ r: 'clean', n: eff }); dmg += eff; landed++; }
         }
-        return { r, rows, raw: dmg, landed, blocked, eff };
+        let x = r.prism ? 2 : factor(r.card.ink, r.foe.card.ink);
+        if (x > 1 && r.foe.sturdy) x = 1;
+        return { r, rows, raw: Math.ceil(dmg * x), x, landed, blocked, eff };
       });
       for (const o of out) {
         const w = Math.min(o.raw, o.r.foe.ward);
@@ -367,7 +417,7 @@ const Sim = (() => {
         o.r.struck = true;
         o.r.foe.p.hp = Math.max(0, o.r.foe.p.hp - o.dmg);
         o.r.foe.took += o.dmg;
-        ev('strike', { who: o.r.i, rows: o.rows, dmg: o.dmg, warded: w, eff: o.eff, z: [R[0].z, R[1].z] });
+        ev('strike', { who: o.r.i, rows: o.rows, dmg: o.dmg, x: o.x, warded: w, eff: o.eff, z: [R[0].z, R[1].z] });
       }
       for (const o of out) {
         if (o.dmg > 0) {
@@ -391,7 +441,7 @@ const Sim = (() => {
       if (tear > 0) for (const r of R) hurt(r, tear, 'tear');
     }
     for (const r of R) {
-      if (r.card.ink !== 'B') { gain(r, r.card.ink); ev('ink', { who: r.i, c: r.card.ink, n: 1, own: true }); }
+      gain(r, r.card.ink); ev('ink', { who: r.i, c: r.card.ink, n: 1, own: true });
       const st = r.p.st, nx = r.p.next, keep = {};
       if (st.bleed > 1) keep.bleed = st.bleed - 1;
       if (st.daze > 1) keep.daze = st.daze - 1;
@@ -479,8 +529,10 @@ const Sim = (() => {
     const turns = n => n > 1 ? ` for ${n} rounds` : ' next round';
     switch (op) {
       case 'bite': return `+${x} Bite`;
-      case 'bitePer': return `+1 Bite per ${INK(x)} you still hold (max 3)`;
+      case 'bitePer': return `+1 Bite per ink drop you still hold (max 3)`;
       case 'pierce': return 'fangs go through guards';
+      case 'sturdy': return 'no element deals double to you';
+      case 'prism': return 'deal double, whatever the rival\'s element';
       case 'drain': return 'heal half the damage dealt';
       case 'form': return 'grow a fang in every row';
       case 'first': return 'strike first';
@@ -501,7 +553,7 @@ const Sim = (() => {
     }
   }
   const LEAD = { bite: 'On bite', guard: 'On guard', show: 'On reveal', miss: 'On miss', burst: 'Burst' };
-  const COND = { behind: ', if you have less HP', low: ', at 8 HP or less', first: ', if you struck first' };
+  const COND = { behind: ', if you have less HP', low: ', at 8 HP or less', first: ', if you struck first', edge: ', if your element is strong here' };
   function text(c) {
     return c.fx.map(f => {
       let lead = LEAD[f.t] + (f.if ? COND[f.if] : '');
@@ -510,6 +562,6 @@ const Sim = (() => {
     });
   }
 
-  return { INKS, RULES, STATUS, CARDS, byId, NAMES, RARITY, ECON, starter, pack, purse, base, owned, usable, known, choices, upgrade, gloss, polish, dice, reveal, rivalDeck, RIVALS, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
+  return { INKS, factor, matchup, RULES, STATUS, CARDS, byId, NAMES, RARITY, ECON, starter, pack, purse, base, owned, usable, known, choices, upgrade, gloss, polish, dice, reveal, rivalDeck, RIVALS, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

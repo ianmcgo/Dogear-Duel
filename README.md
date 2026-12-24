@@ -52,13 +52,24 @@ Raise `VERSION` in `game.js` and the number in `version.json` together, and add 
 
 ## Card Dex
 
-`save.dex` lists every base card ever owned and only grows. Cards and deck shows owned cards only; the Dex screen shows found cards and the percent of all cards found. It has a second page for shiny cards with its own percent. Both screens sort by `save.set.sort`: `ink`, `name` or `rare`.
+`save.dex` lists every base card ever owned and only grows. The Collection screen shows owned cards only; the Dex screen shows found cards and the percent of all cards found. It has a second page for shiny cards with its own percent. Both screens sort by `save.set.sort`: `ink`, `name` or `rare`.
 
 Tapping a card on either screen, or a card the rival shows in a duel, opens `look()`. It rebuilds the monster from the same three paper layers the 3D book uses, animated in CSS. Border colors mark rarity: blue for uncommon, gold for rare. Shiny cards keep the rainbow edge with the rarity color inside it.
 
 ## Shiny cards
 
 Each pack rolls once, with the odds in `ECON.shiny`: 1% three shiny cards (a God Pack), 10% two, 25% one. Shiny is looks only. A shiny copy has `z` right after the dash in its id, like `frog1-z` or `frog1-zbs`. `save.shiny` lists the cards found as shiny for the Card Dex.
+
+## Elements
+
+There are eight elements, kept in `INKS` in `sim.js` in the order they are shown. Each card has one, and leaves a drop of that ink when played. `beats` names the element it is strong against, and `verb` is the word used in the duel message.
+
+- Water beats Fire, Fire beats Life, Life beats Wind, Wind beats Earth, Earth beats Lightning, Lightning beats Water.
+- Light and Dark beat each other.
+
+`factor(a, b)` gives the damage multiplier for fangs: 2 when `a` beats `b`, a half (rounded up) when `b` beats `a`, otherwise 1. It applies to the whole strike, before wards. HP lost to card text is not changed. In a burst cost, `B` means a drop of any element.
+
+Each element has four creatures and 12 cards. Before version 9 the inks were Ember, Tide, Thorn, Dusk and Bare. The letters `E`, `T`, `H` and `D` and every card id stayed the same, so old saves load as they are.
 
 ## Ties and shown cards
 

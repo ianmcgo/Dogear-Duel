@@ -3,12 +3,13 @@ import { makeArena } from './arena.js';
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), modal = $('#modal'), fly = $('#fly');
 const { byId, base, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY } = Sim;
-const VERSION = 8;
+const VERSION = 9;
 const LINKS = [
   { name: 'Website', url: 'https://ianmcgo.github.io/website/' },
   { name: 'Patreon', url: 'https://www.patreon.com/cw/ianmcg' }
 ];
 const NEWS = [
+  { v: 9, date: 'December 24, 2026', did: ['Eight elements replace the old colors: Fire, Life, Wind, Earth, Lightning, Water, Light and Dark.', 'Every element has an enemy. Water beats Fire, Fire beats Life, Life beats Wind, Wind beats Earth, Earth beats Lightning, and Lightning beats Water. The winner deals double and takes half.', 'Light and Dark deal double to each other. The same element is normal damage.', '36 new cards and 12 new monsters, so there are 96 cards to find. Your Card Dex percent drops because there is more to collect.', 'You keep all your cards. Ember is now Fire, Tide is Water, Thorn is Life and Dusk is Dark. The old Bare cards became Wind, Earth and Light.', 'Pick a card in a duel to see x2 or \u00bd on the rival cards you can see. The rival list shows which elements each rival uses.', 'Show, Element and Sort are now three menus on one line in your Collection. Card Dex has Element and Sort.', 'Cards and deck is now called Collection, and the Card Dex button is in there. On a computer, the deck list shows all 15 cards at once.', 'Bursts now need fewer drops of one element, wins pay more, and rivals have new decks.'] },
   { v: 8, date: 'December 24, 2026', did: ['You now have one active deck. Coins spent on extra deck spots were returned to your bank, and no cards were lost.', 'New reserve box for 10 coins. It holds 3 cards. Each extra space costs 15 coins, then 20, then 25, and so on.', 'Between duels, fill the empty spaces in your deck with cards you pick from the reserve box, or with random cards from your collection.', 'Your deck and reserve box are locked during a run, so pack them before you start.'] },
   { v: 7, date: 'December 24, 2026', did: ['Tap a card in Cards and deck or Card Dex to zoom in. The monster pops up and moves like it does in a duel, and so do the rival\'s cards you peek at.', 'Sort Cards and deck and Card Dex by color, name or rarity.', 'Card Dex has its own page for shiny cards, with its own percent.', 'Uncommon cards have a blue border and rare cards a gold one.', 'Upgraded cards keep their full size picture.'] },
   { v: 6, date: 'December 24, 2026', did: ['When a clash ties, both sides roll dice for their card. One roll of 4 or more saves it. Commons roll 1 die, uncommons 2, rares 3, and shiny cards 1 extra.', 'The duel screen is clearer. The round number shows briefly before the reveal, and statuses no longer stretch the boxes.', 'Each round, both sides roll a d4 and show that many random cards from their hand. This replaces the oldest card always being face up.', 'How to play has moved to Settings.', 'Wins pay more and most rivals have a little less HP, to make up for cards lost to dice.'] },
@@ -48,12 +49,14 @@ function found(b, had = [], glossy = []) {
   return b;
 }
 const share = k => Math.floor(save[k].length / Sim.CARDS.length * 100);
-const SORTS = { ink: 'Color', name: 'A to Z', rare: 'Rarity' };
+const SORTS = { ink: 'Element', name: 'A to Z', rare: 'Rarity' };
+const rung = Object.keys(INKS);
 const sorted = a => {
   const by = (x, y) => byId[x.id].n.localeCompare(byId[y.id].n), r = c => 'RUC'.indexOf(c.r), k = save.set.sort;
-  return k === 'name' ? a.slice().sort(by) : k === 'rare' ? a.slice().sort((x, y) => r(x) - r(y) || by(x, y)) : a;
+  return k === 'name' ? a.slice().sort(by) : k === 'rare' ? a.slice().sort((x, y) => r(x) - r(y) || by(x, y)) : a.slice().sort((x, y) => rung.indexOf(x.ink) - rung.indexOf(y.ink));
 };
-const sorter = () => `<div class="sorts" role="group" aria-label="Sort cards"><span>Sort</span>${Object.entries(SORTS).map(([k, t]) => `<button class="chip" id="o-${k}" data-sort="${k}" aria-pressed="${(save.set.sort || 'ink') === k}">${t}</button>`).join('')}</div>`;
+const drop = (k, t, now, all) => `<label class="drop"><small>${t}</small><select id="o-${k}" data-drop="${k}">${all.map(([v, n]) => `<option value="${v}" ${v === now ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+const sorter = (show = '') => `<div class="drops" role="group" aria-label="Filter and sort cards">${show}${drop('elem', 'Element', elem, [['all', 'All'], ...Object.keys(INKS).map(k => [k, INKS[k].name])])}${drop('sort', 'Sort', save.set.sort || 'ink', Object.entries(SORTS))}</div>`;
 if (kept?.v === 2) { oneDeck(save, kept); found(save, kept.dex, kept.shiny); }
 if (!decksOk(save)) save.cur = 0;
 function decksOk(b) { return !!(b.all ? b.pdecks : b.decks)[b.cur]; }
@@ -114,7 +117,10 @@ const tab = k => `<svg viewBox="0 0 40 72">${TAB[k]}</svg>`;
 const tabs = z => [...z].map(tab).join('');
 const inky = s => s.replace(/\{(\w)\}/g, (_, k) => Art.ink(k, 18));
 const words = c => Sim.text(c).map(f => `<p${f.added ? ' class="add"' : ''}><b>${f.lead}${f.cost ? ' ' + f.cost.map(k => Art.ink(k, 18)).join('') : ''}:</b> ${inky(f.body)}</p>`).join('');
-const plain = c => `${c.shiny ? 'Shiny ' : ''}${c.n}, ${c.up ? `${plural(c.up.n, 'upgrade')}, ` : ''}${RARITY[c.r]} ${NAMES[c.c]}, ${INKS[c.ink].name}, Bite ${c.p}, Speed ${c.s}. Rows: ${[...c.z].map(k => ({ F: 'fang', G: 'guard', '.': 'empty' })[k]).join(', ')}. ${Sim.text(c).map(f => f.lead + ': ' + f.body.replace(/\{(\w)\}/g, (_, k) => INKS[k].name + ' ink')).join(' ')}`;
+const versus = k => { const { strong, weak } = Sim.matchup(k), n = x => `${Art.ink(x, 18)}<b>${INKS[x].name}</b>`; return strong === weak ? `${n(k)} and ${n(strong)} deal double damage to each other.` : `Double damage to ${n(strong)}, half from it. Half damage to ${n(weak)}, double from it.`; };
+const versusText = k => versus(k).replace(/<svg.*?<\/svg>|<\/?b>/g, '');
+const mult = k => { const { strong, weak } = Sim.matchup(k); return `<i class="mu" aria-hidden="true">x2${Art.ink(strong, 16)}${strong === weak ? '' : `<i>&frac12;${Art.ink(weak, 16)}</i>`}</i>`; };
+const plain = c => `${c.shiny ? 'Shiny ' : ''}${c.n}, ${c.up ? `${plural(c.up.n, 'upgrade')}, ` : ''}${RARITY[c.r]} ${NAMES[c.c]}, ${INKS[c.ink].name}, Bite ${c.p}, Speed ${c.s}. Rows: ${[...c.z].map(k => ({ F: 'fang', G: 'guard', '.': 'empty' })[k]).join(', ')}. ${Sim.text(c).map(f => f.lead + ': ' + f.body.replace(/\{(\w)\}/g, (_, k) => INKS[k].name + ' ink')).join(' ')} ${versusText(c.ink)}`;
 const GEM = {
   C: '<circle cx="12" cy="12" r="7" fill="#8b8175"/>',
   U: '<path d="M12 2 L22 12 L12 22 L2 12Z" fill="#2a7fb8"/>',
@@ -137,7 +143,7 @@ function card(id, { side = 'r', tag = 'button', cls = '', attr = '' } = {}) {
   const c = byId[id];
   return `<${tag} class="card ${side} ink-${c.ink} r-${c.r} ${c.up ? 'up' : ''} ${c.shiny ? 'shiny' : ''} ${cls}" data-id="${id}" ${tag === 'button' ? 'type="button"' : ''} aria-label="${plain(c)}" ${attr}>
 <div class="stock"><div class="h">${Art.ink(c.ink, 20)}<b>${c.up ? `${c.name}<i>${c.of}</i>` : c.n}</b></div><div class="pic">${foil(c)}<img alt="" data-art="${id}"><span>${NAMES[c.c]}</span>${gem(c.r)}${pips(c)}</div>
-<div class="stat"><span><i class="lg">Bite </i><i class="sm"><svg viewBox="0 0 12 13"><path d="M1 1 L11 6.500 L1 12Z" fill="#fff"/></svg></i>${c.up?.b ? `<em>${c.p}</em>` : c.p}</span><span><i class="lg">Speed </i><i class="sm"><svg viewBox="0 0 12 13"><path d="M7 0 L1 7.500 H5 L4 13 L11 5 H7Z" fill="#fff"/></svg></i>${c.up?.s ? `<em>${c.s}</em>` : c.s}</span></div>
+<div class="stat"><span><i class="lg">Bite </i><i class="sm"><svg viewBox="0 0 12 13"><path d="M1 1 L11 6.500 L1 12Z" fill="#fff"/></svg></i>${c.up?.b ? `<em>${c.p}</em>` : c.p}</span>${mult(c.ink)}<span><i class="lg">Speed </i><i class="sm"><svg viewBox="0 0 12 13"><path d="M7 0 L1 7.500 H5 L4 13 L11 5 H7Z" fill="#fff"/></svg></i>${c.up?.s ? `<em>${c.s}</em>` : c.s}</span></div>
 <div class="tx">${words(c) || '<p><em>No tricks. Just teeth.</em></p>'}</div></div><div class="tabs">${tabs(c.z)}</div></${tag}>`;
 }
 const back = (ink, tag = 'div') => `<${tag} class="card back ink-${ink}"><div class="stock">${Art.ink(ink, 60)}</div></${tag}>`;
@@ -168,7 +174,7 @@ function title() {
   Sound.play('title');
   const word = 'Dogear Duel';
   html(app, `<main class="title ${begun ? 'home' : ''}"><h1 class="logo" aria-label="${word}">${[...word].map((c, i) => c === ' ' ? '<i></i>' : `<span aria-hidden="true" style="--r:${[-5, 3, -2, 5, -4, 3, 0, -4, 4, -3, 5][i]}deg;--y:${[2, -3, 3, 0, -2, 3, 0, -2, 3, -3, 1][i]}%;--d:${.06 * i}s">${c}</span>`).join('')}</h1>
-${begun ? `<div class="foot2">${purseTag()}<nav class="menu"><button class="btn go" data-go="${save[slot()] ? 'resume' : 'rivals'}">${save[slot()] ? 'Resume duel' : save.live ? 'Continue run' : 'New run'}</button><button class="btn" data-go="shop">Vending machine${save.free ? `<i class="tick">${save.free} free</i>` : ''}</button><button class="btn" data-go="deck">Cards and deck</button><button class="btn" data-go="dex">Card Dex</button><button class="btn" data-go="set">Settings</button></nav></div>` : `<div class="foot2 front"><nav class="menu"><button class="btn go" data-begin>Start</button><button class="btn" data-import>Load</button></nav>${links()}</div>`}</main>`);
+${begun ? `<div class="foot2">${purseTag()}<nav class="menu"><button class="btn go" data-go="${save[slot()] ? 'resume' : 'rivals'}">${save[slot()] ? 'Resume duel' : save.live ? 'Continue run' : 'New run'}</button><button class="btn" data-go="shop">Vending machine${save.free ? `<i class="tick">${save.free} free</i>` : ''}</button><button class="btn" data-go="deck">Collection</button><button class="btn" data-go="set">Settings</button></nav></div>` : `<div class="foot2 front"><nav class="menu"><button class="btn go" data-begin>Start</button><button class="btn" data-import>Load</button></nav>${links()}</div>`}</main>`);
   arena.lift(innerWidth < 761 && innerHeight > innerWidth ? .07 : .02, 1.12); arena.scene('meadow');
   const me = parade;
   (async () => {
@@ -184,6 +190,7 @@ ${begun ? `<div class="foot2">${purseTag()}<nav class="menu"><button class="btn 
 }
 
 const portrait = c => Object.keys(byId).find(k => byId[k].c === c);
+const kin = r => Object.keys(INKS).filter(k => r.deck.filter(i => byId[i].ink === k).length > 3);
 function rivals() {
   const e = checkRun();
   if (!save.all && !save.duel && !e) {
@@ -201,7 +208,7 @@ function rivals() {
 ${save.all && full.length > 1 && !save[slot()] ? `<div class="filt pickd" role="group" aria-label="Deck to use">${full.map(i => `<button class="chip" id="slot-${i}" data-slot="${i}" aria-pressed="${save.cur === i}">Deck ${i + 1}</button>`).join('')}</div>` : ''}
 <div class="rivals">${RIVALS.map((r, i) => {
     const on = save.all || i === save.stage, met = save.all || i <= Math.max(save.best, save.stage), S = Art.SCENES[r.scene], done = !save.all && i < save.stage;
-    return `<button class="rv panel ${on && !save.all ? 'next' : ''} ${met ? '' : 'dark'}" data-duel="${r.id}" ${on ? '' : 'disabled'}><div class="sc" style="background:${S.sky};--g:${S.page}"><img alt="" data-art="${portrait(r.c)}"></div><div class="bd"><h3>${met ? r.name : 'Not met yet'}</h3><p>${met ? `${r.title}, ${r.hp + save.vol * 4} HP` : `Rival ${i + 1} of ${RIVALS.length}`}</p>${done || save.all ? '' : `<p class="pay">Pays ${coins(Sim.purse(i, save.vol))}</p>`}</div>${done ? '<span class="dn">Beaten</span>' : on && !save.all ? `<span class="dn up">${save.duel ? 'Resume' : 'Up next'}</span>` : ''}</button>`;
+    return `<button class="rv panel ${on && !save.all ? 'next' : ''} ${met ? '' : 'dark'}" data-duel="${r.id}" ${on ? '' : 'disabled'}><div class="sc" style="background:${S.sky};--g:${S.page}"><img alt="" data-art="${portrait(r.c)}"></div><div class="bd"><h3>${met ? `${r.name} <span class="els" aria-label="${kin(r).map(k => INKS[k].name).join(' and ')} cards">${kin(r).map(k => Art.ink(k, 22)).join('')}</span>` : 'Not met yet'}</h3><p>${met ? `${r.title}, ${r.hp + save.vol * 4} HP` : `Rival ${i + 1} of ${RIVALS.length}`}</p>${done || save.all ? '' : `<p class="pay">Pays ${coins(Sim.purse(i, save.vol))}</p>`}</div>${done ? '<span class="dn">Beaten</span>' : on && !save.all ? `<span class="dn up">${save.duel ? 'Resume' : 'Up next'}</span>` : ''}</button>`;
   }).join('')}</div></div></main>`);
   $('.rv.next')?.scrollIntoView({ block: 'nearest' });
   if (e) runOver(e);
@@ -223,7 +230,7 @@ function runOver(e) {
   open(`<div class="res" style="margin:auto"><h2>${{ cash: 'Cashed out', clear: 'The book is open' }[e.why] || 'Run over'}</h2>${endText(e)}${endMenu(e)}</div>`);
 }
 
-let filt = 'all', pack = 'deck';
+let filt = 'all', elem = 'all', pack = 'deck';
 const holding = () => pack === 'hold' && !save.all && save.box > 0;
 const target = () => holding() ? save.hold : deck();
 const used = id => save.all ? inDeck(deck(), id) : inDeck(save.decks[0], id) + inDeck(save.hold, id);
@@ -246,25 +253,22 @@ const mine = c => save.all ? [c.id] : Object.keys(save.own).filter(i => base(i) 
 function builder() {
   screen = 'deck'; parade++;
   const d = target(), cap = holding() ? save.box : RULES.deck, shut = locked();
-  const list = sorted(Sim.CARDS).filter(c => filt === 'all' || (filt === 'in' ? likes(d, c.id) : filt === 'up' || filt === 'shiny' || (filt === 'dup' ? !save.all && bulk(c.id) > 1 : c.ink === filt))).flatMap(c => { const m = mine(c); return m.filter(i => filt === 'in' ? d.includes(i) : filt === 'up' || filt === 'shiny' ? byId[i][filt] : true); });
+  const list = sorted(Sim.CARDS).filter(c => (elem === 'all' || c.ink === elem) && (filt !== 'in' || likes(d, c.id)) && (filt !== 'dup' || !save.all && bulk(c.id) > 1)).flatMap(c => { const m = mine(c); return m.filter(i => filt === 'in' ? d.includes(i) : filt === 'up' || filt === 'shiny' ? byId[i][filt] : true); });
   const y = $('.page')?.scrollTop || 0, kinds = Object.keys(Sim.owned(save.own)).length;
   const cnt = k => d.filter(i => byId[i].ink === k).length;
-  const rows = Sim.CARDS.flatMap(c => [...new Set(d.filter(i => base(i) === c.id))]).map(i => byId[i]);
-  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Cards and deck</h2>${save.all ? purseTag() : scrapTag()}${between() ? '<button class="btn go" data-go="rivals">Done</button>' : '<button class="btn" data-go="title">Main menu</button>'}</div>
-<div class="build"><div><div class="filt" role="group" aria-label="Filter cards">${[['all', 'All'], ['in', holding() ? 'In reserve' : 'In deck'], ['dup', 'Duplicates'], ['up', 'Upgraded'], ['shiny', 'Shiny'], ...Object.keys(INKS).map(k => [k, Art.ink(k, 18) + INKS[k].name])].map(([k, t]) => `<button class="chip" id="f-${k}" data-filt="${k}" aria-pressed="${filt === k}">${t}</button>`).join('')}</div>
-${sorter()}
-${list.length ? '' : `<p class="note">${filt === 'shiny' ? 'No shiny cards yet. They turn up in booster packs.' : filt === 'up' ? 'No upgrades yet. Shred duplicates for scraps, then upgrade a card.' : filt === 'dup' ? 'No duplicates yet. Booster packs can hold cards you already own.' : 'No cards here yet.'}</p>`}
+  const rows = Sim.CARDS.slice().sort((x, y) => rung.indexOf(x.ink) - rung.indexOf(y.ink)).flatMap(c => [...new Set(d.filter(i => base(i) === c.id))]).map(i => byId[i]);
+  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Collection</h2>${save.all ? purseTag() : scrapTag()}<button class="btn" data-go="dex">Card Dex</button>${between() ? '<button class="btn go" data-go="rivals">Done</button>' : '<button class="btn" data-go="title">Main menu</button>'}</div>
+<div class="build"><div>${sorter(drop('filt', 'Show', filt, [['all', 'All'], ['in', holding() ? 'In reserve' : 'In deck'], ['dup', 'Duplicates'], ['up', 'Upgraded'], ['shiny', 'Shiny']]))}
+${list.length ? '' : `<p class="note">${elem !== 'all' ? 'No cards match. Try another element.' : filt === 'shiny' ? 'No shiny cards yet. They turn up in booster packs.' : filt === 'up' ? 'No upgrades yet. Shred duplicates for scraps, then upgrade a card.' : filt === 'dup' ? 'No duplicates yet. Booster packs can hold cards you already own.' : 'No cards here yet.'}</p>`}
 <div class="grid">${list.map(entry).join('')}</div></div>
 <aside class="side panel"><h3><span>${save.all ? `Deck ${save.cur + 1}` : holding() ? 'Reserve box' : 'Active deck'}</span><span style="${d.length === cap || holding() ? '' : 'color:var(--red)'}">${d.length} of ${cap}</span></h3>
-<div class="spots">${save.all ? decks().map((x, i) => `<button class="chip" id="slot-${i}" data-slot="${i}" aria-pressed="${save.cur === i}" aria-label="Deck ${i + 1}, ${x.length} of ${RULES.deck} cards">${i + 1}${ready(x) ? '' : `<small>${x.length}/${RULES.deck}</small>`}</button>`).join('') : `<button class="chip" id="k-deck" data-pack="deck" aria-pressed="${!holding()}">Active deck</button>${save.box ? `<button class="chip" id="k-hold" data-pack="hold" aria-pressed="${holding()}">Reserve<small>${save.hold.length}/${save.box}</small></button>` : `<button class="chip lock" id="box" data-box aria-label="Buy the reserve box for ${boxPrice()} coins" ${shut ? 'disabled' : ''}>${LOCK}Reserve ${coins(boxPrice())}</button>`}`}</div>
+<div class="spots">${save.all ? decks().map((x, i) => `<button class="chip" id="slot-${i}" data-slot="${i}" aria-pressed="${save.cur === i}" aria-label="Deck ${i + 1}, ${x.length} of ${RULES.deck} cards">${i + 1}${ready(x) ? '' : `<small>${x.length}/${RULES.deck}</small>`}</button>`).join('') : `<button class="chip" id="k-deck" data-pack="deck" aria-pressed="${!holding()}">Active deck</button>${save.box ? `<button class="chip" id="k-hold" data-pack="hold" aria-pressed="${holding()}">Reserve<small>${save.hold.length}/${save.box}</small></button>` : `<button class="chip lock" id="box" data-box aria-label="Buy the reserve box for ${boxPrice()} coins" ${shut ? 'disabled' : ''}>Reserve ${coins(boxPrice())}</button>`}`}</div>
 ${shut ? `<p class="lockd">Locked during a run. You can still upgrade cards.</p>` : ''}
-<div class="list">${rows.map(c => `<button ${c.up ? 'class="long" ' : ''}data-cut="${c.id}" id="l-${c.id}" ${shut ? 'disabled' : ''} aria-label="Take out one ${c.n}">${Art.ink(c.ink, 17)}<span>${c.shiny ? STAR : ''}${c.n}</span>${gem(c.r)}<small>x${inDeck(d, c.id)}</small></button>`).join('')}</div>
-<p class="facts">${holding() ? 'Between duels, you pick which of these cards fill your deck.' : ''} ${save.all ? 'Practice deck.' : `You own ${plural(Object.values(save.own).reduce((a, b) => a + b, 0), 'card')}, ${kinds} different.`} ${cnt('B') > 9 ? 'Bare cards give no ink, so bursts will be rare.' : `Up to ${RULES.copies} copies of a card. Fewer ink colours means more bursts.`}</p>
+<div class="list ${holding() ? 'hold' : ''}">${rows.map(c => `<button ${c.up ? 'class="long" ' : ''}data-cut="${c.id}" id="l-${c.id}" ${shut ? 'disabled' : ''} aria-label="Take out one ${c.n}">${Art.ink(c.ink, 17)}<span>${c.shiny ? STAR : ''}${c.n}</span>${gem(c.r)}${inDeck(d, c.id) > 1 ? `<small>x${inDeck(d, c.id)}</small>` : ''}</button>`).join('')}</div>
+<p class="facts">${holding() ? 'Between duels, you pick which of these cards fill your deck.' : ''} ${save.all ? 'Practice deck.' : `You own ${plural(Object.values(save.own).reduce((a, b) => a + b, 0), 'card')}, ${kinds} different.`} ${`Up to ${RULES.copies} copies of a card. Fewer elements means more bursts.`}</p>
 <div class="two">${shut ? '' : `${holding() ? (save.box < BOXMAX ? `<button class="btn" data-box id="box">+1 space ${coins(boxPrice())}</button>` : '') : '<button class="btn" data-auto id="auto">Fill for me</button>'}<button class="btn" data-clear id="clear">Clear</button>`}${overBtn()}</div></aside></div></div></main>`);
-  $('.build .filt [aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   $('.page').scrollTop = y;
 }
-const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11 V8 A5 5 0 0 1 17 8 V11" fill="none" stroke="currentColor" stroke-width="3"/><rect x="4" y="10" width="16" height="12" rx="2" fill="currentColor"/></svg>';
 const loose = () => Object.keys(save.own).flatMap(i => likes(deck(), i) < RULES.copies ? Array(Math.max(0, save.own[i] - used(i))).fill(i) : []);
 let added = [];
 function refill() {
@@ -279,7 +283,7 @@ function refill() {
 ${added.length ? `<div class="gone"><div>${added.map(id => `<button data-look="${id}">${Art.ink(byId[id].ink, 17)}${byId[id].n}${gem(byId[id].r)}</button>`).join('')}</div></div>` : ''}
 ${full ? '<div class="two"><button class="btn go" data-go="rivals" id="onward">Continue</button></div>' : `<div class="two"><button class="btn go" data-lucky="1" id="lucky" ${any ? '' : 'disabled'}>Random card</button>${gap > 1 ? `<button class="btn" data-lucky="${gap}" id="luckyall" ${any ? '' : 'disabled'}>Fill all at random</button>` : ''}</div><p class="hint">${any ? 'Random cards come from your collection, and you can\'t swap them.' : 'Your collection has no other card that fits. Use your reserve box.'}</p>`}</section>
 <h3 class="rsv">Reserve box${save.box ? ` <small>${save.hold.length} of ${save.box}</small>` : ''}</h3>
-${save.hold.length ? '' : `<p class="note">${save.box ? 'Your reserve box is empty. Pack it before your next run.' : `You don't have one yet. Buy it for ${plural(ECON.box, 'coin')} in Cards and deck between runs, and you can pick the cards that go in here.`}</p>`}
+${save.hold.length ? '' : `<p class="note">${save.box ? 'Your reserve box is empty. Pack it before your next run.' : `You don't have one yet. Buy it for ${plural(ECON.box, 'coin')} in your Collection between runs, and you can pick the cards that go in here.`}</p>`}
 <div class="grid">${save.hold.map((id, i) => `<div class="own">${card(id, { attr: `data-look="${id}" id="h-${i}"` })}<button class="sh upg" data-draft="${i}" id="r-${i}" ${full || likes(d, id) >= RULES.copies ? 'disabled' : ''}>${full ? 'Deck is full' : likes(d, id) >= RULES.copies ? `${RULES.copies} already in deck` : 'Add to deck'}</button></div>`).join('')}</div></div></main>`);
   $('.page').scrollTop = y;
 }
@@ -304,18 +308,18 @@ function lucky(n) {
 let dexTab = 'dex';
 function dex() {
   screen = 'dex'; parade++;
-  const glossy = dexTab === 'shiny', got = sorted(Sim.CARDS.filter(c => save[dexTab].includes(c.id))), y = $('.page')?.scrollTop || 0;
-  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Card Dex</h2><span class="purses"><span class="purse pct panel"><b>${share(dexTab)}%</b><small>${glossy ? 'shiny' : 'found'}</small></span></span><button class="btn" data-go="title">Main menu</button></div>
+  const glossy = dexTab === 'shiny', got = sorted(Sim.CARDS.filter(c => save[dexTab].includes(c.id) && (elem === 'all' || c.ink === elem))), y = $('.page')?.scrollTop || 0;
+  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Card Dex</h2><span class="purses"><span class="purse pct panel"><b>${share(dexTab)}%</b><small>${glossy ? 'shiny' : 'found'}</small></span></span><button class="btn" data-go="deck">Collection</button></div>
 <div class="tabs2" role="group" aria-label="Card Dex pages">${[['dex', 'Cards'], ['shiny', `${STAR}Shiny`]].map(([k, t]) => `<button class="chip" id="x-${k}" data-dex="${k}" aria-pressed="${dexTab === k}">${t}<small>${save[k].length} of ${Sim.CARDS.length}</small></button>`).join('')}</div>
 ${sorter()}
-${got.length ? '' : '<p class="note">No shiny cards found yet. They turn up in booster packs.</p>'}
+${got.length ? '' : elem !== 'all' ? `<p class="note">No ${glossy ? 'shiny ' : ''}${INKS[elem].name} cards found yet.</p>` : '<p class="note">No shiny cards found yet. They turn up in booster packs.</p>'}
 <div class="grid">${got.map(c => { const id = glossy ? Sim.gloss(c.id) : c.id; return `<div class="own">${card(id, { attr: `data-look="${id}" id="g-${id}"` })}</div>`; }).join('')}</div></div></main>`);
   $('.page').scrollTop = y;
 }
 async function look(id, side = 'r', head = '') {
   const c = byId[id];
   click('flip');
-  open(`<h2>${head ? head : side === 'l' && duel ? `${duel.r.name} holds` : RARITY[c.r] + (c.shiny ? ', shiny' : '')}</h2><div class="one look">${card(id, { tag: 'div', side })}</div><div class="menu"><button class="btn go" data-close>Back</button></div>`);
+  open(`<h2>${head ? head : side === 'l' && duel ? `${duel.r.name} holds` : RARITY[c.r] + (c.shiny ? ', shiny' : '')}</h2><div class="one look">${card(id, { tag: 'div', side })}</div><p class="vs">${versus(c.ink)}</p><div class="menu"><button class="btn go" data-close>Back</button></div>`);
   const pic = $('.look .pic', modal), parts = await Art.cutout(c.c, Art.variant(id), 512);
   if (!pic.isConnected) return;
   const pup = document.createElement('div'), lean = document.createElement('div');
@@ -398,9 +402,9 @@ function redraw() {
 function auto() {
   if (locked() || holding()) return click('no');
   const d = deck(), n = {}, own = save.all ? Sim.CARDS.map(c => c.id) : Object.keys(save.own);
-  for (const i of own) if (byId[i].ink !== 'B') n[byId[i].ink] = (n[byId[i].ink] || 0) + Math.min(RULES.copies, has(i)) * ({ C: 1, U: 1.5, R: 2.5 })[byId[i].r] + inDeck(d, i) * .5;
+  for (const i of own) n[byId[i].ink] = (n[byId[i].ink] || 0) + Math.min(RULES.copies, has(i)) * ({ C: 1, U: 1.5, R: 2.5 })[byId[i].r] + inDeck(d, i) * .5;
   const best = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
-  const rank = i => ({ C: 0, U: 1.2, R: 3 })[byId[i].r] + (byId[i].up?.n || 0) - (byId[i].shiny ? .6 : 0) + (best.includes(byId[i].ink) ? 1.5 : 0) + (byId[i].ink === 'B' ? .8 : 0) + rnd() * .5;
+  const rank = i => ({ C: 0, U: 1.2, R: 3 })[byId[i].r] + (byId[i].up?.n || 0) - (byId[i].shiny ? .6 : 0) + (best.includes(byId[i].ink) ? 1.5 : 0) + rnd() * .5;
   const pool = own.flatMap(i => Array(Math.max(0, Math.min(RULES.copies, has(i) - used(i)))).fill(i)).map(i => [i, rank(i)]).sort((a, b) => b[1] - a[1]);
   for (const [i] of pool) if (d.length < RULES.deck && likes(d, i) < RULES.copies) d.push(i);
   let from = 0;
@@ -409,12 +413,12 @@ function auto() {
   if (from) toast(`Used ${plural(from, 'card')} from your reserve box.`);
 }
 
-const PK = { E: ['#e4572e', '#a83218'], T: ['#2a7fb8', '#17527c'], H: ['#4c9141', '#2d5f28'], D: ['#7a55b3', '#4a2f78'], G: ['#f2b632', '#a86a08'] };
+const PK = { E: ['#e4572e', '#a83218'], H: ['#4c9141', '#2d5f28'], W: ['#17a398', '#0c5853'], G: ['#a06a3a', '#5f3c1f'], Z: ['#454d73', '#2a3050'], T: ['#2a7fb8', '#17527c'], L: ['#e59a12', '#7d5200'], D: ['#7a55b3', '#4a2f78'], god: ['#f2b632', '#a86a08'] };
 const crimp = (y, s) => `M0 ${y} ${Array.from({ length: 10 }, (_, i) => `L${i * 10 + 5} ${y + s} L${i * 10 + 10} ${y}`).join(' ')}`;
 const wrapper = k => `<g class="pk"><g class="pk-b"><path d="M0 22 H100 V140 ${Array.from({ length: 10 }, (_, i) => `L${95 - i * 10} 146 L${90 - i * 10} 140`).join(' ')}Z" fill="${PK[k][0]}"/><path d="M0 126 H100 V140 H0Z" fill="${PK[k][1]}" opacity=".55"/><path d="M0 92 L100 58 V84 L0 118Z" fill="#fffaf0" opacity=".28"/><path d="M27 42 H60 L75 57 V108 H27Z" fill="#fffaf0"/><path d="M60 42 V57 H75Z" fill="${PK[k][1]}"/><path d="M36 66 L64 82 L36 98Z" fill="${PK[k][0]}"/></g><g class="pk-t"><path d="${crimp(0, -6)} V24 H0Z" fill="${PK[k][1]}"/><path d="M0 9 H100 M0 15 H100" stroke="#fffaf0" stroke-width="2" opacity=".5"/></g></g>`;
-const inks4 = 'ETHD';
+const wraps = Object.keys(INKS);
 function machine() {
-  const spot = (x, y, i) => `<g transform="translate(${x} ${y}) scale(.58)" class="${i === 7 ? 'mp' : ''}">${wrapper(inks4[(i * 3 + save.packs) % 4])}</g>`;
+  const spot = (x, y, i) => `<g transform="translate(${x} ${y}) scale(.58)" class="${i === 7 ? 'mp' : ''}">${wrapper(wraps[(i * 3 + save.packs) % 8])}</g>`;
   return `<svg class="mach" viewBox="0 0 340 480" role="img" aria-label="Booster pack vending machine"><defs><clipPath id="mw"><rect x="32" y="82" width="206" height="272" rx="6"/></clipPath><clipPath id="mt"><rect x="52" y="378" width="166" height="62" rx="6"/></clipPath></defs>
 <path d="M30 462 H78 V476 H30Z M262 462 H310 V476 H262Z" fill="#2b2230"/>
 <path d="M14 20 Q14 8 28 7 L312 4 Q326 5 326 18 L329 452 Q329 465 316 466 L24 467 Q11 466 11 454Z" fill="#96240f"/>
@@ -426,7 +430,7 @@ function machine() {
 ${[0, 1, 2, 3, 4, 5].map(i => `<circle cx="${275 + (i % 2) * 20}" cy="${134 + ((i / 2) | 0) * 20}" r="7" fill="${['#e4572e', '#2a7fb8', '#4c9141', '#7a55b3', '#f2b632', '#8b8175'][i]}"/>`).join('')}
 <rect x="272" y="196" width="26" height="40" rx="5" fill="#cdbfa8"/><rect x="282" y="202" width="6" height="28" rx="3" fill="#2b2230"/>
 <rect x="46" y="372" width="178" height="74" rx="9" fill="#fffaf0"/><rect x="52" y="378" width="166" height="62" rx="6" fill="#2b2230"/>
-<g clip-path="url(#mt)"><g class="tp" transform="translate(66 384)"><g transform="rotate(90 55 27) translate(20 -26) scale(.72)">${wrapper(inks4[(21 + save.packs) % 4])}</g></g></g>
+<g clip-path="url(#mt)"><g class="tp" transform="translate(66 384)"><g transform="rotate(90 55 27) translate(20 -26) scale(.72)">${wrapper(wraps[(21 + save.packs) % 8])}</g></g></g>
 <path d="M52 378 H218 V390 H52Z" fill="#7a1c0c"/>
 <g class="mc"><circle cx="285" cy="216" r="15" fill="#a86a08"/><circle cx="285" cy="214" r="15" fill="#f2b632"/><circle cx="285" cy="214" r="10" fill="none" stroke="#c98612" stroke-width="2.500"/></g></svg>`;
 }
@@ -448,7 +452,7 @@ async function buy() {
   const free = save.free > 0;
   if (!free && save.bank < ECON.price) return click('no');
   vending = true;
-  const ink = inks4[(21 + save.packs) % 4], ids = Sim.polish(Sim.pack(rnd), rnd), pulls = [];
+  const ink = wraps[(21 + save.packs) % 8], ids = Sim.polish(Sim.pack(rnd), rnd), pulls = [];
   if (free) save.free--; else save.bank -= ECON.price;
   save.packs++;
   for (const id of ids) {
@@ -472,7 +476,7 @@ function rip(p, ink) {
   pulls = p.map(x => ({ ...x, up: false }));
   modal.dataset.lock = 1;
   const god = p.every(x => byId[x.id].shiny);
-  open(`<div class="res rip ${god ? 'god' : ''}"><h2>${god ? 'God Pack!' : 'Booster pack'}</h2>${god ? '<p class="gods">All three cards are shiny.</p>' : ''}<button class="bigpack" data-rip aria-label="Tear the pack open"><svg viewBox="-8 -10 116 162">${wrapper(god ? 'G' : ink)}</svg></button><div class="menu"><button class="btn go" data-rip>Tear it open</button></div></div>`);
+  open(`<div class="res rip ${god ? 'god' : ''}"><h2>${god ? 'God Pack!' : 'Booster pack'}</h2>${god ? '<p class="gods">All three cards are shiny.</p>' : ''}<button class="bigpack" data-rip aria-label="Tear the pack open"><svg viewBox="-8 -10 116 162">${wrapper(god ? 'god' : ink)}</svg></button><div class="menu"><button class="btn go" data-rip>Tear it open</button></div></div>`);
   $('.dlg', modal).classList.add('wide');
   if (god) { Sound.fx('god'); say('God Pack. All three cards are shiny.'); }
 }
@@ -520,13 +524,15 @@ function how(next) {
 <li>${tab('F')}<span><b>A fang bites.</b> Facing an empty row, it deals the card's full Bite.</span></li>
 <li>${tab('G')}<span><b>A guard blocks</b> the fang across from it.</span></li>
 <li><svg viewBox="0 0 72 72"><g transform="translate(-4 0)">${TAB.F}</g><g transform="translate(76 0) scale(-1 1)">${TAB.F}</g></svg><span><b>Fang meets fang:</b> both still bite, for half, rounded up.</span></li>
-<li>${Art.ink('E', 34)}<span><b>Ink.</b> Each coloured card you play leaves one drop. Spend drops on bursts.</span></li>
+<li>${Art.ink('E', 34)}<span><b>Ink.</b> Each card you play leaves one drop of its element. Spend drops on bursts. A grey dot means any drop.</span></li>
 <li>${d4(3)}<span><b>Showing cards.</b> Each round, both sides roll a d4 and show that many random cards from their hand. Yours get a folded corner.</span></li>
 <li>${die(5)}<span><b>Ties roll dice.</b> If both cards take the same damage, each side rolls for its card. One ${RULES.safe} or more saves it.</span></li>
 <li><svg viewBox="0 0 40 40"><path d="M23 2 L8 23 H19 L15 38 L32 16 H21Z" fill="#f2b632" stroke="#5a4a5a" stroke-width="2.500" stroke-linejoin="round"/></svg><span><b>Speed.</b> The faster card strikes first. A knockout stops the reply. Ties strike together.</span></li></ul>
+<h3 class="nh">Elements</h3><p>Fangs deal double damage to the element they beat, and half to the element that beats them. Everything else is normal, and so is the same element. The bar on each card shows both.</p>
+<ul class="wheel">${Object.keys(INKS).filter(k => k !== 'D').map(k => `<li>${Art.ink(k, 26)}<span><b>${INKS[k].name}</b> ${k === 'L' ? 'and' : INKS[k].verb} <b>${INKS[INKS[k].beats].name}</b>${k === 'L' ? ' deal double to each other' : ''}</span>${Art.ink(INKS[k].beats, 26)}</li>`).join('')}</ul>
 <p style="margin-top:14px"><b>The harder-hit card is shredded.</b> Whichever card costs its owner more HP in a clash is destroyed for good, from the deck and the collection. If the damage is equal, both sides roll dice for their card: 1 die for a common, 2 for an uncommon, 3 for a rare, and 1 extra for a shiny. If no die shows ${RULES.safe} or more, the card is shredded. A duelist with no cards left loses, whatever their HP. Bleeding and torn pages don't count.</p>
 <p><b>Runs.</b> Wins pay coins. After each win you can cash out and bank them, or face the next rival. Lose, and the coins from the run are gone. Your deck is locked during a run. After each duel, fill the empty spaces with cards you pick from your reserve box, or with random cards from your collection. A deck holds up to ${RULES.copies} copies of a card. If you can't fill it, the run ends and you keep its coins. Between runs, spend banked coins on packs in the vending machine. If a run leaves you short of a deck, you get ${ECON.pity} free packs.</p>
-<p><b>Reserve box.</b> Buy it in Cards and deck for ${ECON.box} coins. It holds ${ECON.boxSize} cards. Each extra space costs ${ECON.slot} coins, then ${ECON.slot + ECON.slotStep}, then ${ECON.slot + 2 * ECON.slotStep}, and so on. Pack it between runs.</p>
+<p><b>Reserve box.</b> Buy it in your Collection for ${ECON.box} coins. It holds ${ECON.boxSize} cards. Each extra space costs ${ECON.slot} coins, then ${ECON.slot + ECON.slotStep}, then ${ECON.slot + 2 * ECON.slotStep}, and so on. Pack it between runs.</p>
 <p><b>Scraps.</b> Shred duplicates in your collection for scraps: ${ECON.scrap.C} for a common, ${ECON.scrap.U} for an uncommon, ${ECON.scrap.R} for a rare. Spend ${ECON.stat} to improve a random stat on one card, or ${ECON.skill} to add a random ability. Power raises Bite, and Guard fills an empty row. A card can take ${ECON.ups} upgrades, and they show in its name. Cards shredded in a duel give no scraps.</p>
 <p><b>Shiny cards.</b> 1 pack in 4 has one shiny card, 1 in 10 has two, and 1 in 100 is a God Pack with three. A shiny has the same stats as any other copy, but rolls 1 extra die when a clash ties. If it is shredded, the shiny is gone too.</p>
 <p>You start each duel with ${RULES.hp} HP. From round ${RULES.tearFrom} the pages tear and both sides lose HP, so nobody can stall.</p>
@@ -555,7 +561,7 @@ const plainIds = a => Array.isArray(a) ? a.filter(i => real(i) && base(i) === i)
 function goodDuel(d) {
   if (!d || !rivalOf(d.r) || !d.s || !Array.isArray(d.s.p) || d.s.p.length !== 2 || d.s.over || !Number.isInteger(d.s.rng) || num(d.s.round, 1, 99) < 1) return null;
   for (const p of d.s.p) {
-    if (!num(p?.max, 1, 999) || !num(p.hp, 1, p.max) || !Array.isArray(p.ink) || p.ink.length > RULES.ink || !p.ink.every(k => 'ETHD'.includes(k) && k.length === 1)) return null;
+    if (!num(p?.max, 1, 999) || !num(p.hp, 1, p.max) || !Array.isArray(p.ink) || p.ink.length > RULES.ink || !p.ink.every(k => typeof k === 'string' && Object.hasOwn(INKS, k))) return null;
     if (![p.deck, p.hand, p.used, p.torn].every(a => ids(a, RULES.deck)) || !p.hand.length || p.hand.length > RULES.hand) return null;
     if (p.shown === undefined) { p.roll = 0; p.shown = []; }
     if (![0, 1, 2, 3, 4].includes(p.roll) || !Array.isArray(p.shown) || new Set(p.shown).size !== p.shown.length || !p.shown.every(i => Number.isInteger(i) && i >= 0 && i < p.hand?.length)) return null;
@@ -619,7 +625,7 @@ function loadSave() {
 function refund() {
   const n = save.back; if (!n) return false;
   delete save.back; store();
-  open(`<h2>One active deck</h2><p>You now have one active deck, and you still own every card. You got ${coins(n)} back for your extra decks.</p><p>You can buy a reserve box in Cards and deck. It lets you pick which cards fill your deck between duels.</p><div class="menu"><button class="btn go" data-close>Got it</button></div>`);
+  open(`<h2>One active deck</h2><p>You now have one active deck, and you still own every card. You got ${coins(n)} back for your extra decks.</p><p>You can buy a reserve box in your Collection. It lets you pick which cards fill your deck between duels.</p><div class="menu"><button class="btn go" data-close>Got it</button></div>`);
   return true;
 }
 let checked = 0;
@@ -730,12 +736,13 @@ function turn() {
 function act() {
   const { s, sel } = duel, a = $('.act'), d = $('.detail');
   for (const c of $$('.hand .card')) { const on = +c.dataset.pick === sel; c.classList.toggle('sel', on); c.setAttribute('aria-pressed', on); }
+  for (const e of $$('.rhand .fc')) { const x = sel === null ? 1 : Sim.factor(byId[s.p[0].hand[sel]].ink, byId[e.dataset.peek].ink); e.dataset.x = x > 1 ? 'x2' : x < 1 ? '\u00bd' : ''; }
   if (sel === null) {
     a.innerHTML = ''; d.innerHTML = '<p>Tap a card to read it. The rival can see your cards with a folded corner.</p>'; return;
   }
   const id = s.p[0].hand[sel], c = byId[id], b = Sim.burstOf(c), can = Sim.canBurst(s.p[0], id);
   a.innerHTML = `<button class="btn ${can ? '' : 'go'}" data-play>Play it</button>${b ? `<button class="btn ${can ? 'go' : ''}" data-play="burst" ${can ? '' : 'disabled'}>Burst ${Sim.text(c).find(f => f.cost).cost.map(k => Art.ink(k, 18)).join('')}</button>` : ''}`;
-  d.innerHTML = `<h3>${Art.ink(c.ink, 20)}${c.n}<small>Bite ${c.p}, Speed ${c.s}</small></h3>${words(c) || '<p>No tricks. Just teeth.</p>'}`;
+  d.innerHTML = `<h3>${Art.ink(c.ink, 20)}${c.n}<small>Bite ${c.p}, Speed ${c.s}</small></h3>${words(c) || '<p>No tricks. Just teeth.</p>'}<p class="vs">${versus(c.ink)}</p>`;
   if (!duel.tip) msg('');
 }
 function pick(id) { if (!duel || duel.busy) return; Sound.wake(); if (duel.sel === id) return; duel.sel = id; Sound.fx('pick'); act(); }
@@ -814,12 +821,18 @@ async function commit(useBurst) {
       }
       if (!fangs.length) { msg(`${name} ${you ? 'have' : 'has'} no fangs this round.`); await arena.wait(500); }
       await arena.lunge(e.who, tie); if (gone()) return;
+      if (e.x !== 1 && e.dmg + e.warded > 0) {
+        const [a, b] = [e.who, foe].map(i => byId[picks[i].id].ink), hot = Sim.factor(a, b);
+        msg(e.x < 1 ? `${INKS[a].name} is weak against ${INKS[b].name}. Half damage.` : hot > 1 ? `${INKS[a].name} ${INKS[a].verb} ${INKS[b].name}! Double damage!` : 'Double damage!', true);
+        const m = document.createElement('div'); m.className = 'rown mx ' + (e.x < 1 ? 'g' : ''); m.textContent = e.x < 1 ? '\u00bd' : 'x2'; box.append(m);
+      }
       hud(e.hp, e.ink);
       if (e.dmg > 0) {
         Sound.fx(e.dmg >= 6 ? 'big' : 'clean'); float(foe, '-' + e.dmg);
         say(`${name} deal${you ? '' : 's'} ${e.dmg} damage.`);
         if (e.warded) float(foe, `Ward blocks ${e.warded}`, 'sm steel', 1.5);
         await Promise.all([arena.react(foe, 'hit', e.dmg), arena.back(e.who)]);
+        if (e.x !== 1) await arena.wait(650);
       } else {
         Sound.fx('guard'); float(foe, e.warded ? 'Warded' : fangs.length ? 'Blocked' : 'No bite', 'sm steel');
         await Promise.all([arena.react(foe, 'guard'), arena.back(e.who)]);
@@ -844,7 +857,7 @@ async function commit(useBurst) {
       if (!both) await arena.wait(1650);
     }
     else if (e.k === 'spill' || e.k === 'steal') { hud(e.hp, e.ink); Sound.fx('ink'); float(e.who, e.k === 'spill' ? `-${e.n} ink` : 'Stole ink', 'sm dusk'); await arena.wait(420); }
-    else if (e.k === 'buff') { Sound.fx('good'); float(e.who, ({ bite: `Bite +${e.n}`, pierce: 'Pierce', drain: 'Drain', first: 'First', ward: `Ward ${e.n}` })[e.what], 'sm good'); await arena.wait(420); }
+    else if (e.k === 'buff') { Sound.fx('good'); float(e.who, ({ bite: `Bite +${e.n}`, pierce: 'Pierce', drain: 'Drain', first: 'First', sturdy: 'Resists', prism: 'Double', ward: `Ward ${e.n}` })[e.what], 'sm good'); await arena.wait(420); }
     else if (e.k === 'stagger') { Sound.fx('bad'); float(e.who, e.n > 5 ? 'Bite 0' : `Bite -${e.n}`, 'sm dusk'); await arena.wait(420); }
     else if (e.k === 'status') {
       if (e.st === 'open' && e.who === 0) continue;
@@ -902,7 +915,7 @@ async function finish(r, over) {
   const tornList = D.s.p[0].torn.length ? `<div class="gone"><p><b>Shredded for good</b></p><div>${D.s.p[0].torn.map(id => `<span>${Art.ink(byId[id].ink, 17)}${byId[id].n}${gem(byId[id].r)}</span>`).join('')}</div></div>` : '<p>You kept every card.</p>';
   const next = save.all || ended ? '' : `<div class="nxt"><div class="sc" style="background:${Art.SCENES[nx.scene].sky};--g:${Art.SCENES[nx.scene].page}"><img alt="" data-art="${portrait(nx.c)}"></div><div><h3>${over === 'a' ? 'Next: ' : 'Again: '}${nx.name}</h3><p>${nx.hp + save.vol * 4} HP. Pays ${coins(Sim.purse(save.stage, save.vol))}</p></div><div class="stake"><b>${COIN}${save.run}</b><small>at stake</small></div></div><p>${short ? `You own ${own} usable cards. A deck needs ${RULES.deck}.` : d < RULES.deck ? `Your deck has ${d} of ${RULES.deck} cards. Fill it from ${save.hold.length ? 'your reserve box, or at random' : 'your collection at random'} to go on.` : 'Your deck is ready.'} Lose the next duel and the coins at stake are gone.</p>`;
   const menu = save.all ? `<div class="menu">${b('Rematch', `data-duel="${r.id}"`, true)}${b('Edit deck', 'data-go="deck"')}${b('Rivals', 'data-go="rivals"')}</div>` : ended ? endMenu(ended)
-    : `<div class="menu">${short ? b('Main menu', 'data-go="title"', true) : d < RULES.deck ? b('Refill deck', 'data-go="refill"', true) : b(`Face ${nx.name}`, `data-duel="${nx.id}"`, true)}${canCash() ? b(`Cash out ${coins(save.run)}`, 'data-cash') : ''}${d < RULES.deck && !short ? '' : b('Cards and deck', 'data-go="deck"')}</div>`;
+    : `<div class="menu">${short ? b('Main menu', 'data-go="title"', true) : d < RULES.deck ? b('Refill deck', 'data-go="refill"', true) : b(`Face ${nx.name}`, `data-duel="${nx.id}"`, true)}${canCash() ? b(`Cash out ${coins(save.run)}`, 'data-cash') : ''}${d < RULES.deck && !short ? '' : b('Collection', 'data-go="deck"')}</div>`;
   open(`<div class="res" style="margin:auto"><h2>${head}</h2><p style="font-size:19px"><b>${r.name}:</b> ${over === 'a' ? r.win : over === 'b' ? r.lose : 'Neither of us, then.'}</p>
 ${out ? `<p>${over === 'a' ? `${r.name} ran out of cards.` : 'You ran out of cards.'}</p>` : ''}${gain ? `<div class="earn">${COIN}<b>+${gain}</b></div>` : ''}${save.all ? '' : tornList}${ended ? endText(ended) : next}${menu}</div>`);
   if (gain) Sound.fx('coin');
@@ -920,7 +933,6 @@ function route(t) {
   if (d.cut) return cut(d.cut);
   if (d.peek) return look(d.peek, 'l');
   if (d.look) return look(d.look);
-  if (d.sort) { click('tick'); save.set.sort = d.sort; store(); return redraw(); }
   if (d.dex) { click('tick'); dexTab = d.dex; $('.page').scrollTop = 0; return redraw(); }
   if (d.shred) return shred(d.shred);
   if (d.sure) return shred(d.sure, true);
@@ -932,7 +944,6 @@ function route(t) {
   if ('rip' in d) return tearOpen();
   if (d.turn) return d.turn === 'all' ? turnAll() : turnUp(+d.turn);
   if ('cash' in d) { delete modal.dataset.lock; modal.innerHTML = ''; duel = null; return cashOut(); }
-  if (d.filt) { click('tick'); filt = d.filt; return redraw(); }
   if (d.slot) { click('tick'); save.cur = +d.slot; store(); return redraw(); }
   if (d.pack) { click('tick'); pack = d.pack; return redraw(); }
   if ('box' in d) return askBox();
@@ -967,7 +978,10 @@ document.addEventListener('input', e => {
   else return;
   apply(); store();
 });
-document.addEventListener('change', e => { if (e.target.id === 's-sfx') Sound.fx('clean'); if (e.target.id === 's-all' && ['rivals', 'deck'].includes(screen)) GO[screen]();
+document.addEventListener('change', e => {
+  const k = e.target.dataset.drop, v = e.target.value;
+  if (k) { click('tick'); if (k === 'sort') { save.set.sort = v; store(); } else if (k === 'elem') elem = v; else filt = v; return redraw(); }
+  if (e.target.id === 's-sfx') Sound.fx('clean'); if (e.target.id === 's-all' && ['rivals', 'deck'].includes(screen)) GO[screen]();
   if (e.target.id === 's-all' && screen === 'title') title(); });
 document.addEventListener('keydown', e => {
   Sound.wake();
