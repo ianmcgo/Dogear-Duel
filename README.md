@@ -36,6 +36,7 @@ Then open http://localhost:8123/
 | `art.js` | Paper creatures and scenery, drawn as SVG |
 | `audio.js`, `audio/` | Sound effects and music |
 | `music/` | Scores for the music, as MIDI and Python source |
+| `tests/` | `unit.js` checks the rules and `camp.js` whole runs, both in Node. `shop.js`, `full.js`, `fit.js` and `phone.js` play the game in a browser and need Playwright and the local server. Set `FLAT=1` to run them without 3D, which is much faster |
 
 Progress is saved in the browser with `localStorage`. Settings has buttons to save the game to a JSON file and load it back.
 
@@ -52,3 +53,7 @@ Raise `VERSION` in `game.js` and the number in `version.json` together, and add 
 ## Card Dex
 
 `save.dex` lists every base card ever owned and only grows. Cards and deck shows owned cards only; the Dex screen shows found cards and the percent of all cards found.
+
+## Shiny cards
+
+Each pack rolls once, with the odds in `ECON.shiny`: 1% three shiny cards (a God Pack), 10% two, 25% one. Shiny is looks only. A shiny copy has `z` right after the dash in its id, like `frog1-z` or `frog1-zbs`. `save.shiny` lists the cards found as shiny for the Card Dex.

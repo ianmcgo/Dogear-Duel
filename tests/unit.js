@@ -19,3 +19,8 @@ for(const [id,name] of [['owl1-b','Silent Pass of Power'],['frog1-bbs','Hop In o
 A.equal(S.usable({frog1:2,'frog1-b':2,owl1:1}),4);
 const ids=Object.keys(seen);for(let g=0;g<400;g++){const mk=()=>{const d=[];while(d.length<15){const i=ids[rnd()*ids.length|0];if(d.filter(x=>S.base(x)===S.base(i)).length<3)d.push(i)}return d};const s=S.create({seed:g,a:mk(),b:mk()});let k=0;while(!s.over&&k++<80){S.step(s,[S.think(s,0,.6,rnd),S.think(s,1,.6,rnd)]);A.deepEqual(S.invariants(s),[])}A(s.over)}}
 A.equal(require('../version.json').version,+require('fs').readFileSync(__dirname+'/../game.js','utf8').match(/const VERSION = (\d+)/)[1]);{const g=require('fs').readFileSync(__dirname+'/../game.js','utf8');A.equal(+g.match(/const NEWS = \[\s*\{ v: (\d+)/)[1],require('../version.json').version)}console.log('unit ok');
+{const c=[0,0,0,0],N=200000;for(let i=0;i<N;i++){const p=S.pack(rnd),q=S.polish(p,rnd);c[q.filter(x=>S.byId[x].shiny).length]++;if(i<2000)q.forEach((x,k)=>{A.equal(S.base(x),p[k]);const a=S.byId[x],b=S.byId[p[k]];A.deepEqual([a.n,a.p,a.s,a.z,a.fx,a.up],[b.n,b.p,b.s,b.z,b.fx,b.up])})}
+console.log('shiny per pack',c.map(x=>(x/N*100).toFixed(2)+'%').join(' '));[.64,.25,.1,.01].forEach((w,i)=>A(Math.abs(c[i]/N-w)<.005));
+for(const i of ['frog1-z','frog1-zbbs'])A(S.known(i),i);for(const i of ['frog1-zz','frog1-bz','frog1-z-'])A(!S.known(i),i);
+let id='frog1-z';for(let k=0;k<3;k++){id=S.upgrade(id,'stat',rnd);A(S.byId[id].shiny&&S.byId[id].up.n===k+1)}A.equal(S.upgrade(id,'stat',rnd),null);A.equal(S.byId['frog1-zbbs'].n,'Hop In of Power 2 and Speed')}
+console.log('shiny ok');

@@ -90,7 +90,7 @@ const Sim = (() => {
   const UNCOMMONS = 'kiln2 mant2 mant3 ram2 angl2 blot2 blot3 snap1 stag2 stum1 owl2 spid2 cat2 bell2 cran2 crab2 snai1 wyrm2'.split(' ');
   for (const c of CARDS) c.r = RARES.includes(c.id) ? 'R' : UNCOMMONS.includes(c.id) ? 'U' : 'C';
   const RARITY = { C: 'Common', U: 'Uncommon', R: 'Rare' };
-  const ECON = { price: 10, scrap: { C: 1, U: 2, R: 3 }, stat: 3, skill: 5, ups: 3, spot: 10, spotStep: 5, win: 16, step: 6, volume: 5, rare: .2, pity: 5, lossTakesRunCoins: true, packsMidRun: false };
+  const ECON = { price: 10, scrap: { C: 1, U: 2, R: 3 }, stat: 3, skill: 5, ups: 3, spot: 10, spotStep: 5, win: 16, step: 6, volume: 5, rare: .2, shiny: { three: .01, two: .1, one: .25 }, pity: 5, lossTakesRunCoins: true, packsMidRun: false };
   const byId = Object.fromEntries(CARDS.map(c => [c.id, c]));
   const TOP = { p: 6, s: 6 };
   const SKILLS = {
@@ -107,10 +107,10 @@ const Sim = (() => {
   const NO_STACK = ['slow', 'sag', 'rally', 'open'];
   const base = id => id.split('-')[0];
   const parts = id => {
-    const m = /^([a-z]+\d)(?:-(b*)(s*)(\d*)([A-Z]?))?$/.exec(id);
-    return m && Object.hasOwn(byId, m[1]) ? { id: m[1], b: (m[2] || '').length, s: (m[3] || '').length, g: [...(m[4] || '')].map(Number), x: m[5] || '' } : null;
+    const m = /^([a-z]+\d)(?:-(z?)(b*)(s*)(\d*)([A-Z]?))?$/.exec(id);
+    return m && Object.hasOwn(byId, m[1]) ? { id: m[1], z: m[2] || '', b: (m[3] || '').length, s: (m[4] || '').length, g: [...(m[5] || '')].map(Number), x: m[6] || '' } : null;
   };
-  const join = u => { const t = 'b'.repeat(u.b) + 's'.repeat(u.s) + [...u.g].sort().join('') + u.x; return t ? `${u.id}-${t}` : u.id; };
+  const join = u => { const t = u.z + 'b'.repeat(u.b) + 's'.repeat(u.s) + [...u.g].sort().join('') + u.x; return t ? `${u.id}-${t}` : u.id; };
   const total = u => u.b + u.s + u.g.length + (u.x ? 1 : 0);
   const shape = u => [...byId[u.id].z].map((k, i) => u.g.includes(i) ? 'G' : k).join('');
   const bites = c => c.z.includes('F') || c.fx.some(f => f.do.some(o => o[0] === 'form'));
@@ -136,7 +136,9 @@ const Sim = (() => {
     if (!u || join(u) !== id || total(u) > ECON.ups) return false;
     const b = byId[u.id], z = shape(u);
     if (new Set(u.g).size !== u.g.length || u.g.some(i => b.z[i] !== '.') || b.p + u.b > TOP.p || b.s + u.s > TOP.s || ((u.b || u.s) && !bites(b))) return false;
-    const c = { ...b, id, base: u.id, n: `${b.n} ${epithet(u)}`, name: b.n, of: epithet(u), p: b.p + u.b, s: b.s + u.s, z, up: { n: total(u), b: u.b, s: u.s, g: u.g, x: u.x } };
+    const c = { ...b, id, base: u.id, name: b.n, p: b.p + u.b, s: b.s + u.s, z };
+    if (u.z) c.shiny = true;
+    if (total(u)) Object.assign(c, { n: `${b.n} ${epithet(u)}`, of: epithet(u), up: { n: total(u), b: u.b, s: u.s, g: u.g, x: u.x } });
     if (u.x) {
       if (!Object.hasOwn(SKILLS, u.x) || !fits(c, u.x)) return false;
       const f = SKILLS[u.x];
@@ -169,6 +171,12 @@ const Sim = (() => {
   }
   const starter = rnd => take(ofRarity('C'), RULES.deck, rnd);
   const pack = rnd => [...take(ofRarity('C'), 2, rnd), ...take(ofRarity(rnd() < ECON.rare ? 'R' : 'U'), 1, rnd)];
+  const gloss = id => { const u = parts(id); if (!u) return null; const to = join({ ...u, z: 'z' }); return known(to) ? to : null; };
+  function polish(ids, rnd) {
+    const k = ECON.shiny, x = rnd(), n = x < k.three ? 3 : x < k.three + k.two ? 2 : x < k.three + k.two + k.one ? 1 : 0;
+    const at = take(ids.map((_, i) => i), Math.min(n, ids.length), rnd);
+    return ids.map((id, i) => at.includes(i) ? gloss(id) : id);
+  }
   const purse = (i, volume) => ECON.win + ECON.step * i + ECON.volume * volume;
   const owned = own => Object.entries(own).reduce((n, [i, x]) => { n[base(i)] = (n[base(i)] || 0) + x; return n; }, {});
   const usable = own => Object.values(owned(own)).reduce((n, x) => n + Math.min(RULES.copies, x), 0);
@@ -496,6 +504,6 @@ const Sim = (() => {
     });
   }
 
-  return { INKS, RULES, STATUS, CARDS, byId, NAMES, RARITY, ECON, starter, pack, purse, base, owned, usable, known, choices, upgrade, rivalDeck, RIVALS, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
+  return { INKS, RULES, STATUS, CARDS, byId, NAMES, RARITY, ECON, starter, pack, purse, base, owned, usable, known, choices, upgrade, gloss, polish, rivalDeck, RIVALS, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
