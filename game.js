@@ -3,12 +3,13 @@ import { makeArena } from './arena.js';
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), modal = $('#modal'), fly = $('#fly');
 const { byId, base, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY } = Sim;
-const VERSION = 9;
+const VERSION = 10;
 const LINKS = [
   { name: 'Website', url: 'https://ianmcgo.github.io/website/' },
   { name: 'Patreon', url: 'https://www.patreon.com/cw/ianmcg' }
 ];
 const NEWS = [
+  { v: 10, date: 'December 24, 2026', did: ['Cards have a cleaner layout. The monster\'s name moved off the picture and into the bar under it.', 'Bite is the number on the red fang at the bottom left. Speed is the number on the blue badge at the bottom right. The rarity symbol sits between them.', 'What a card is strong and weak against is no longer on the card. Tap a card to zoom in and read it below, or see the chart in How to play.'] },
   { v: 9, date: 'December 24, 2026', did: ['Eight elements replace the old colors: Fire, Life, Wind, Earth, Lightning, Water, Light and Dark.', 'Every element has an enemy. Water beats Fire, Fire beats Life, Life beats Wind, Wind beats Earth, Earth beats Lightning, and Lightning beats Water. The winner deals double and takes half.', 'Light and Dark deal double to each other. The same element is normal damage.', '36 new cards and 12 new monsters, so there are 96 cards to find. Your Card Dex percent drops because there is more to collect.', 'You keep all your cards. Ember is now Fire, Tide is Water, Thorn is Life and Dusk is Dark. The old Bare cards became Wind, Earth and Light.', 'Pick a card in a duel to see x2 or \u00bd on the rival cards you can see. The rival list shows which elements each rival uses.', 'Show, Element and Sort are now three menus on one line in your Collection. Card Dex has Element and Sort.', 'Cards and deck is now called Collection, and the Card Dex button is in there. On a computer, the deck list shows all 15 cards at once.', 'Bursts now need fewer drops of one element, wins pay more, and rivals have new decks.'] },
   { v: 8, date: 'December 24, 2026', did: ['You now have one active deck. Coins spent on extra deck spots were returned to your bank, and no cards were lost.', 'New reserve box for 10 coins. It holds 3 cards. Each extra space costs 15 coins, then 20, then 25, and so on.', 'Between duels, fill the empty spaces in your deck with cards you pick from the reserve box, or with random cards from your collection.', 'Your deck and reserve box are locked during a run, so pack them before you start.'] },
   { v: 7, date: 'December 24, 2026', did: ['Tap a card in Cards and deck or Card Dex to zoom in. The monster pops up and moves like it does in a duel, and so do the rival\'s cards you peek at.', 'Sort Cards and deck and Card Dex by color, name or rarity.', 'Card Dex has its own page for shiny cards, with its own percent.', 'Uncommon cards have a blue border and rare cards a gold one.', 'Upgraded cards keep their full size picture.'] },
@@ -119,7 +120,11 @@ const inky = s => s.replace(/\{(\w)\}/g, (_, k) => Art.ink(k, 18));
 const words = c => Sim.text(c).map(f => `<p${f.added ? ' class="add"' : ''}><b>${f.lead}${f.cost ? ' ' + f.cost.map(k => Art.ink(k, 18)).join('') : ''}:</b> ${inky(f.body)}</p>`).join('');
 const versus = k => { const { strong, weak } = Sim.matchup(k), n = x => `${Art.ink(x, 18)}<b>${INKS[x].name}</b>`; return strong === weak ? `${n(k)} and ${n(strong)} deal double damage to each other.` : `Double damage to ${n(strong)}, half from it. Half damage to ${n(weak)}, double from it.`; };
 const versusText = k => versus(k).replace(/<svg.*?<\/svg>|<\/?b>/g, '');
-const mult = k => { const { strong, weak } = Sim.matchup(k); return `<i class="mu" aria-hidden="true">x2${Art.ink(strong, 16)}${strong === weak ? '' : `<i>&frac12;${Art.ink(weak, 16)}</i>`}</i>`; };
+const BADGE = {
+  b: '<path d="M2 4 L42 20.500 L2 37Z" fill="#d8402b" stroke="#fffaf0" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/><path d="M4 7 L36 20.300 L4 18Z" fill="#ff7d5e" opacity=".55"/>',
+  s: '<path d="M16 7 H2 M12 20 H-3 M16 33 H2" fill="none" stroke="#1f6f8f" stroke-width="4" stroke-linecap="round"/><circle cx="22" cy="20" r="16" fill="#1f6f8f" stroke="#fffaf0" stroke-width="2.6"/><path d="M12.500 11.500 A13 13 0 0 1 31.500 11.500" fill="none" stroke="#7fcbe6" stroke-width="2.400" stroke-linecap="round"/>'
+};
+const badge = (k, n = '', up) => `<svg class="bdg ${up ? 'plus' : ''}" viewBox="-5 0 46 41" aria-hidden="true">${BADGE[k]}<text x="${k === 'b' ? 13 : 22}" y="28" text-anchor="middle">${n}</text></svg>`;
 const plain = c => `${c.shiny ? 'Shiny ' : ''}${c.n}, ${c.up ? `${plural(c.up.n, 'upgrade')}, ` : ''}${RARITY[c.r]} ${NAMES[c.c]}, ${INKS[c.ink].name}, Bite ${c.p}, Speed ${c.s}. Rows: ${[...c.z].map(k => ({ F: 'fang', G: 'guard', '.': 'empty' })[k]).join(', ')}. ${Sim.text(c).map(f => f.lead + ': ' + f.body.replace(/\{(\w)\}/g, (_, k) => INKS[k].name + ' ink')).join(' ')} ${versusText(c.ink)}`;
 const GEM = {
   C: '<circle cx="12" cy="12" r="7" fill="#8b8175"/>',
@@ -142,9 +147,9 @@ const foil = c => c.shiny ? `<i class="foil" aria-hidden="true">${STAR.repeat(4)
 function card(id, { side = 'r', tag = 'button', cls = '', attr = '' } = {}) {
   const c = byId[id];
   return `<${tag} class="card ${side} ink-${c.ink} r-${c.r} ${c.up ? 'up' : ''} ${c.shiny ? 'shiny' : ''} ${cls}" data-id="${id}" ${tag === 'button' ? 'type="button"' : ''} aria-label="${plain(c)}" ${attr}>
-<div class="stock"><div class="h">${Art.ink(c.ink, 20)}<b>${c.up ? `${c.name}<i>${c.of}</i>` : c.n}</b></div><div class="pic">${foil(c)}<img alt="" data-art="${id}"><span>${NAMES[c.c]}</span>${gem(c.r)}${pips(c)}</div>
-<div class="stat"><span><i class="lg">Bite </i><i class="sm"><svg viewBox="0 0 12 13"><path d="M1 1 L11 6.500 L1 12Z" fill="#fff"/></svg></i>${c.up?.b ? `<em>${c.p}</em>` : c.p}</span>${mult(c.ink)}<span><i class="lg">Speed </i><i class="sm"><svg viewBox="0 0 12 13"><path d="M7 0 L1 7.500 H5 L4 13 L11 5 H7Z" fill="#fff"/></svg></i>${c.up?.s ? `<em>${c.s}</em>` : c.s}</span></div>
-<div class="tx">${words(c) || '<p><em>No tricks. Just teeth.</em></p>'}</div></div><div class="tabs">${tabs(c.z)}</div></${tag}>`;
+<div class="stock"><div class="h">${Art.ink(c.ink, 20)}<b>${c.up ? `${c.name}<i>${c.of}</i>` : c.n}</b></div><div class="pic">${foil(c)}<img alt="" data-art="${id}">${pips(c)}</div>
+<div class="stat">${NAMES[c.c]}</div>
+<div class="tx">${words(c) || '<p><em>No tricks. Just teeth.</em></p>'}</div><div class="ft">${badge('b', c.p, c.up?.b)}${gem(c.r)}${badge('s', c.s, c.up?.s)}</div></div><div class="tabs">${tabs(c.z)}</div></${tag}>`;
 }
 const back = (ink, tag = 'div') => `<${tag} class="card back ink-${ink}"><div class="stock">${Art.ink(ink, 60)}</div></${tag}>`;
 const gleam = new IntersectionObserver(a => { for (const e of a) e.isIntersecting ? e.target.classList.add('on') : (e.target.classList.remove('on'), e.target.isConnected || gleam.unobserve(e.target)); });
@@ -522,13 +527,14 @@ function how(next) {
 <div class="demo"><div class="slot a">${card('moth1', { tag: 'div' })}</div><div class="slot b">${card('tusk1', { tag: 'div', side: 'l' })}</div></div>
 <ul class="rules">
 <li>${tab('F')}<span><b>A fang bites.</b> Facing an empty row, it deals the card's full Bite.</span></li>
+<li>${badge('b', 3)}<span><b>Bite</b> is the number at the bottom left of a card.</span></li>
 <li>${tab('G')}<span><b>A guard blocks</b> the fang across from it.</span></li>
 <li><svg viewBox="0 0 72 72"><g transform="translate(-4 0)">${TAB.F}</g><g transform="translate(76 0) scale(-1 1)">${TAB.F}</g></svg><span><b>Fang meets fang:</b> both still bite, for half, rounded up.</span></li>
 <li>${Art.ink('E', 34)}<span><b>Ink.</b> Each card you play leaves one drop of its element. Spend drops on bursts. A grey dot means any drop.</span></li>
 <li>${d4(3)}<span><b>Showing cards.</b> Each round, both sides roll a d4 and show that many random cards from their hand. Yours get a folded corner.</span></li>
 <li>${die(5)}<span><b>Ties roll dice.</b> If both cards take the same damage, each side rolls for its card. One ${RULES.safe} or more saves it.</span></li>
-<li><svg viewBox="0 0 40 40"><path d="M23 2 L8 23 H19 L15 38 L32 16 H21Z" fill="#f2b632" stroke="#5a4a5a" stroke-width="2.500" stroke-linejoin="round"/></svg><span><b>Speed.</b> The faster card strikes first. A knockout stops the reply. Ties strike together.</span></li></ul>
-<h3 class="nh">Elements</h3><p>Fangs deal double damage to the element they beat, and half to the element that beats them. Everything else is normal, and so is the same element. The bar on each card shows both.</p>
+<li>${badge('s', 4)}<span><b>Speed</b> is at the bottom right. The faster card strikes first. A knockout stops the reply. Ties strike together.</span></li></ul>
+<h3 class="nh">Elements</h3><p>Fangs deal double damage to the element they beat, and half to the element that beats them. Everything else is normal, and so is the same element. Tap a card to zoom in and see what it is strong and weak against.</p>
 <ul class="wheel">${Object.keys(INKS).filter(k => k !== 'D').map(k => `<li>${Art.ink(k, 26)}<span><b>${INKS[k].name}</b> ${k === 'L' ? 'and' : INKS[k].verb} <b>${INKS[INKS[k].beats].name}</b>${k === 'L' ? ' deal double to each other' : ''}</span>${Art.ink(INKS[k].beats, 26)}</li>`).join('')}</ul>
 <p style="margin-top:14px"><b>The harder-hit card is shredded.</b> Whichever card costs its owner more HP in a clash is destroyed for good, from the deck and the collection. If the damage is equal, both sides roll dice for their card: 1 die for a common, 2 for an uncommon, 3 for a rare, and 1 extra for a shiny. If no die shows ${RULES.safe} or more, the card is shredded. A duelist with no cards left loses, whatever their HP. Bleeding and torn pages don't count.</p>
 <p><b>Runs.</b> Wins pay coins. After each win you can cash out and bank them, or face the next rival. Lose, and the coins from the run are gone. Your deck is locked during a run. After each duel, fill the empty spaces with cards you pick from your reserve box, or with random cards from your collection. A deck holds up to ${RULES.copies} copies of a card. If you can't fill it, the run ends and you keep its coins. Between runs, spend banked coins on packs in the vending machine. If a run leaves you short of a deck, you get ${ECON.pity} free packs.</p>
