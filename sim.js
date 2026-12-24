@@ -11,7 +11,7 @@ const Sim = (() => {
   };
   const factor = (a, b) => INKS[a].beats === b ? 2 : INKS[b].beats === a ? .5 : 1;
   const matchup = k => ({ strong: INKS[k].beats, weak: Object.keys(INKS).find(x => INKS[x].beats === k) });
-  const RULES = { safe: 4, hp: 24, hand: 4, deck: 15, ink: 8, tearFrom: 14, copies: 3 };
+  const RULES = { safe: 4, hp: 24, hand: 4, deck: 15, grow: 5, ink: 8, tearFrom: 14, copies: 3 };
   const STATUS = {
     daze: 'Dazed', slow: 'Slowed', quick: 'Quick', rally: 'Rallied',
     sag: 'Sagging', ward: 'Warded', bleed: 'Fraying', open: 'Seen'
@@ -135,7 +135,7 @@ const Sim = (() => {
   const UNCOMMONS = 'kiln2 mant2 mant3 ram2 angl2 blot2 blot3 snap1 stag2 stum1 owl2 spid2 cat2 bell2 cran2 crab2 snai1 wyrm2 golm2 kite3 mill2 lion2 crow3 jar2 drum3 coil2'.split(' ');
   for (const c of CARDS) c.r = RARES.includes(c.id) ? 'R' : UNCOMMONS.includes(c.id) ? 'U' : 'C';
   const RARITY = { C: 'Common', U: 'Uncommon', R: 'Rare' };
-  const ECON = { price: 10, scrap: { C: 1, U: 2, R: 3 }, stat: 3, skill: 5, ups: 3, box: 10, boxSize: 3, slot: 15, slotStep: 5, win: 24, step: 8, volume: 5, rare: .2, shiny: { three: .01, two: .1, one: .25 }, pity: 5, lossTakesRunCoins: true, packsMidRun: false };
+  const ECON = { price: 10, scrap: { C: 1, U: 2, R: 3 }, stat: 3, skill: 5, ups: 3, box: 10, boxSize: 3, slot: 15, slotStep: 5, win: 40, step: 10, volume: 5, rare: .2, shiny: { three: .01, two: .1, one: .25 }, pity: 5, packsMidRun: false };
   const byId = Object.fromEntries(CARDS.map(c => [c.id, c]));
   const TOP = { p: 6, s: 6 };
   const SKILLS = {
@@ -225,30 +225,31 @@ const Sim = (() => {
     const at = take(ids.map((_, i) => i), Math.min(n, ids.length), rnd);
     return ids.map((id, i) => at.includes(i) ? gloss(id) : id);
   }
+  const need = stage => RULES.deck + RULES.grow * stage;
   const purse = (i, volume) => ECON.win + ECON.step * i + ECON.volume * volume;
   const owned = own => Object.entries(own).reduce((n, [i, x]) => { n[base(i)] = (n[base(i)] || 0) + x; return n; }, {});
   const usable = own => Object.values(owned(own)).reduce((n, x) => n + Math.min(RULES.copies, x), 0);
 
   const RIVALS = [
-    { id: 'pim', name: 'Pim', title: 'learning to read', c: 'kitesprite', scene: 'meadow', skill: .1, hp: 16,
+    { id: 'pim', name: 'Pim', title: 'learning to read', c: 'kitesprite', scene: 'meadow', skill: .1, hp: 15,
       say: 'I only know half the words. That still counts!', win: 'You read faster than me.', lose: 'I won? I won!',
       deck: ['goos1', 'goos2', 'kite1', 'kite2', 'mill1', 'cran1', 'goos1', 'kite1', 'mill1', 'frog1', 'snai2', 'tusk2', 'boar1', 'crab1', 'snap2'] },
-    { id: 'soot', name: 'Soot Harrow', title: 'candle maker', c: 'singemoth', scene: 'kiln', skill: .3, hp: 17,
+    { id: 'soot', name: 'Soot Harrow', title: 'candle maker', c: 'singemoth', scene: 'kiln', skill: .25, hp: 15,
       say: 'Careful. Paper and I have a history.', win: 'Snuffed out. Fair enough.', lose: 'Went up lovely, that did.',
       deck: ['moth1', 'moth2', 'moth3', 'mant1', 'mant2', 'mant3', 'kiln1', 'kiln2', 'ram1', 'ram2', 'ram1', 'crow1', 'snai3', 'moth3', 'kiln1'] },
-    { id: 'nettle', name: 'Aunt Nettle', title: 'keeper of the hedge maze', c: 'brambleboar', scene: 'meadow', skill: .45, hp: 18,
+    { id: 'nettle', name: 'Aunt Nettle', title: 'keeper of the hedge maze', c: 'brambleboar', scene: 'meadow', skill: .4, hp: 16,
       say: 'Sit down, dear. This will only sting.', win: 'Pulled up by the roots. Good for you.', lose: 'You should have worn gloves.',
       deck: ['boar1', 'boar2', 'snap1', 'snap2', 'snap3', 'stum1', 'stum2', 'stag1', 'stag2', 'stag3', 'mole1', 'golm1', 'kite2', 'boar1', 'snap3'] },
-    { id: 'vesper', name: 'Vesper Lull', title: 'night watch', c: 'hushowl', scene: 'night', skill: .5, hp: 19,
+    { id: 'vesper', name: 'Vesper Lull', title: 'night watch', c: 'hushowl', scene: 'night', skill: .45, hp: 17,
       say: 'Speak quietly. The cards are listening.', win: 'Morning already?', lose: 'Good night.',
       deck: ['owl1', 'owl2', 'owl3', 'spid1', 'spid2', 'spid3', 'cat1', 'cat2', 'cat3', 'bell1', 'bell2', 'bell3', 'owl1', 'cat1', 'wyrm2'] },
-    { id: 'marl', name: 'Marl Ferry', title: 'harbour pilot', c: 'tuskberg', scene: 'harbour', skill: .55, hp: 18,
+    { id: 'marl', name: 'Marl Ferry', title: 'harbour pilot', c: 'tuskberg', scene: 'harbour', skill: .47, hp: 16,
       say: 'Tide comes in, tide goes out. You go out.', win: 'Well, that has sunk me.', lose: 'Mind the current next time.',
       deck: ['frog1', 'frog3', 'angl1', 'angl2', 'angl3', 'blot1', 'blot2', 'blot3', 'tusk1', 'tusk2', 'tusk3', 'cran2', 'frog3', 'tusk1', 'goos2'] },
-    { id: 'hatch', name: 'Dr. Hatch', title: 'mender of torn books', c: 'stormjar', scene: 'kiln', skill: .65, hp: 20,
+    { id: 'hatch', name: 'Dr. Hatch', title: 'mender of torn books', c: 'stormjar', scene: 'kiln', skill: .55, hp: 17,
       say: 'Hold still. I have only lost two patients.', win: 'I will need more glue.', lose: 'Clean cut. No scar.',
       deck: ['jar1', 'jar2', 'jar3', 'coil1', 'coil2', 'coil3', 'hare1', 'hare2', 'drum3', 'mole1', 'mole3', 'golm1', 'golm3', 'crab2', 'crab3'] },
-    { id: 'binder', name: 'The Binder', title: 'who sewed the book shut', c: 'bookwyrm', scene: 'night', skill: .85, hp: 25, boss: true,
+    { id: 'binder', name: 'The Binder', title: 'who sewed the book shut', c: 'bookwyrm', scene: 'night', skill: .65, hp: 20, boss: true,
       say: 'Every story in here ends the same way.', win: 'Then turn the page.', lose: 'The end.',
       deck: ['wyrm1', 'wyrm2', 'wyrm3', 'hart2', 'hart3', 'lion2', 'lion3', 'crow3', 'crow2', 'owl3', 'ram3', 'hare3', 'cran3', 'crab3', 'stum2'] }
   ];
@@ -279,7 +280,7 @@ const Sim = (() => {
   }
 
   function side(deck, hp) {
-    return { hp, max: hp, ink: [], st: {}, deck: deck.slice(), hand: [], used: [], torn: [], roll: 0, shown: [] };
+    return { hp, max: hp, size: deck.length, ink: [], st: {}, deck: deck.slice(), hand: [], used: [], torn: [], roll: 0, shown: [] };
   }
   function create({ seed = 1, a, b, hpA = RULES.hp, hpB = RULES.hp }) {
     const s = { rng: seed | 0, round: 1, over: null, p: [side(a, hpA), side(b, hpB)] };
@@ -516,8 +517,9 @@ const Sim = (() => {
       if (!Number.isFinite(p.hp) || p.hp < 0 || p.hp > p.max) bad.push('hp ' + p.hp);
       if (p.ink.length > RULES.ink) bad.push('ink overflow');
       const all = [...p.deck, ...p.hand, ...p.used, ...p.torn];
-      if (all.length !== RULES.deck || all.some(x => all.filter(y => base(y) === base(x)).length > RULES.copies)) bad.push('cards lost ' + all.length);
-      if (!s.over && p.hand.length !== Math.min(RULES.hand, RULES.deck - p.torn.length)) bad.push('hand ' + p.hand.length);
+      const size = p.size || RULES.deck;
+      if (all.length !== size || all.some(x => all.filter(y => base(y) === base(x)).length > RULES.copies)) bad.push('cards lost ' + all.length);
+      if (!s.over && p.hand.length !== Math.min(RULES.hand, size - p.torn.length)) bad.push('hand ' + p.hand.length);
       if (!s.over && (p.roll < 1 || p.roll > RULES.hand || p.shown.length !== Math.min(p.hand.length, p.st.open ? RULES.hand : p.roll) || new Set(p.shown).size !== p.shown.length || p.shown.some(i => !p.hand[i]))) bad.push('shown ' + p.shown);
       for (const k in p.st) if (!STATUS[k] || !(p.st[k] > 0)) bad.push('status ' + k);
     }
@@ -562,6 +564,6 @@ const Sim = (() => {
     });
   }
 
-  return { INKS, factor, matchup, RULES, STATUS, CARDS, byId, NAMES, RARITY, ECON, starter, pack, purse, base, owned, usable, known, choices, upgrade, gloss, polish, dice, reveal, rivalDeck, RIVALS, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
+  return { INKS, factor, matchup, RULES, STATUS, CARDS, byId, NAMES, RARITY, ECON, starter, pack, purse, need, base, owned, usable, known, choices, upgrade, gloss, polish, dice, reveal, rivalDeck, RIVALS, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

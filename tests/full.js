@@ -17,4 +17,4 @@ while(Date.now()-t0<+sec*1000){
  }
  await p.waitForTimeout(60)}
 await p.waitForTimeout(1500);await s('res');const v=await S();if(won)A(!await p.$('.dlg [data-go=shop]'));
-console.log(tag,won?'finished':'NOT FINISHED','rounds',rounds,'cards',n(before.own),'->',n(v.own),'stage',v.stage,'run',v.run,'bank',v.bank,'free',v.free,'live',v.live,'duel',v.duel);await b.close()})().catch(e=>{console.log('FAIL',e.message);process.exit(1)})
+console.log(tag,won?'finished':'NOT FINISHED','rounds',rounds,'cards',n(before.own),'->',n(v.own),'stage',v.stage,'won',v.won,'bank',v.bank,'free',v.free,'live',v.live,'duel',v.duel);await b.close()})().catch(e=>{console.log('FAIL',e.message);process.exit(1)})

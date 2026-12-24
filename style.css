@@ -331,3 +331,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid 
 @media(max-width:374px){.hd.solo:has([data-go=dex]){gap:4px}.hd.solo:has([data-go=dex]) h2{font-size:14px}.hd.solo:has([data-go=dex]) .btn{font-size:13px;padding-inline:6px}}
 @media(max-width:340px){.hd.solo:has([data-go=dex]) h2{font-size:12px}.hd.solo:has([data-go=dex]) .btn{font-size:12px;padding-inline:5px}.hd.solo:has([data-go=dex]) .purse{padding-inline:4px;font-size:15px}}
 @media(max-width:760px) and (orientation:portrait){.title .foot2 .menu .btn:last-child:nth-child(even){grid-column:1/-1;flex-basis:100%}}
+.tut .hand .card[disabled]{filter:brightness(.62) saturate(.6);cursor:default}.tut .hand .card[disabled]:hover{transform:none}
+.tut .hand .card:not([disabled]):not(.sel) .stock,.tut .act .btn.go{animation:beckon 1.1s ease-in-out infinite alternate}@keyframes beckon{from{box-shadow:0 0 0 .14em #ffd45e}to{box-shadow:0 0 0 .3em #ffd45e,0 0 1.3em .3em #ffd45e}}
+.calm .tut .hand .card .stock,.calm .tut .act .btn.go{animation:none!important;outline:4px solid #ffd45e}.calm .tut .hand .card[disabled] .stock{outline:none}
+.rules.one{grid-template-columns:1fr;text-align:left;margin:14px auto;max-width:430px}.rules .coin{width:32px;height:32px}.dlg>.hint{margin:12px 0 0;font-size:15px;color:var(--soft)}

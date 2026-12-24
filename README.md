@@ -7,13 +7,14 @@ A single-player card battle game played inside a pop-up storybook. It runs in th
 - You start with 15 random common cards and climb through seven rivals.
 - In each clash, the card that costs its owner more HP is shredded for good, from the deck and the collection. If the damage is equal, both sides roll dice to save their card.
 - A duelist with no HP or no cards left loses.
-- Each win pays coins. Cash out to bank them, or go on to the next rival. Losing a duel ends the run and forfeits the coins from that run.
-- The deck is locked during a run. Between duels, fill it back to 15 with cards picked from the reserve box, or with random cards from the collection. Between runs, the vending machine sells packs of two commons and one uncommon (4 in 5) or rare (1 in 5) for banked coins. A deck holds up to 3 copies of a card.
+- Each win pays coins straight into the bank. Losing a duel ends the run and pays nothing for that duel.
+- The first rival needs a 15-card deck and each later rival needs 5 more, up to 45 (`RULES.grow`, `Sim.need`).
+- The deck is locked during a run. Between duels, fill it with cards picked from the reserve box, or with random cards from the collection. Between runs, the vending machine sells packs of two commons and one uncommon (4 in 5) or rare (1 in 5) for coins. A deck holds up to 3 copies of a card.
 - Shred duplicates in the collection for scraps: 1 for a common, 2 for an uncommon, 3 for a rare. Spend 3 scraps to improve a random stat on one copy, or 5 to add a random ability. A copy takes 3 upgrades, one of them an ability, and is named after them, like "Hop In of Power 2 and Speed".
-- If you can't refill the deck, the run ends and you keep its coins. If a run leaves you short of a deck, you get 5 free packs.
+- If you don't have enough cards for the next rival, the run ends. If you can't make the first 15-card deck, you get 5 free packs.
 - You have one active deck. A reserve box costs 10 coins and holds 3 cards. Each extra space costs 15 coins, then 20, then 25, and so on. Pack both between runs.
 
-Prices, payouts and the loss rule are in `ECON` in `sim.js`. Set `lossTakesRunCoins` to `false` to keep coins after a loss, or `packsMidRun` to `true` to let the vending machine open during a run.
+Prices and payouts are in `ECON` in `sim.js`. Set `packsMidRun` to `true` to let the vending machine open during a run.
 
 ## Play it locally
 
