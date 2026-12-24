@@ -35,3 +35,5 @@ let r=play('stum5','ram3',{b:1});A(r.L.some(e=>e.k==='kept'&&e.who===0));A(!r.L.
 r=play('angl5','tusk2',{b:1});A(r.L.some(e=>e.k==='buff'&&e.who===0&&e.what==='bite'&&e.n===1));
 r=play('para5','tusk2',{b:1});A(r.L.some(e=>e.k==='form'&&e.z==='GGGG'));A.equal(r.s.p[0].hp,r.s.p[0].max);
 r=play('tin4','tusk2',{torn:['a','b','c','d','e']});A(r.L.some(e=>e.k==='buff'&&e.what==='bite'&&e.n===2));console.log('new abilities ok')}
+
+{A.equal(S.RIVALS.length,21);const seen=new Set;for(let l=0;l<S.LEVELS;l++)A.equal(S.foes(l).length,3);for(let i=0;i<300;i++){const r=S.route(rnd);A.equal(r.length,7);r.forEach((id,l)=>{A.equal(S.RIVALS.find(x=>x.id===id).lv,l);seen.add(id)})}A.equal(seen.size,21);A(S.RIVALS.every(r=>S.CARDS.some(c=>c.c===r.c)));console.log('rivals ok')}

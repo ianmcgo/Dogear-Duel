@@ -4,7 +4,7 @@ A single-player card battle game played inside a pop-up storybook. It runs in th
 
 ## How a run works
 
-- You start with 15 random common cards and climb through seven rivals.
+- You start with 15 random common cards and climb through seven rivals. `RIVALS` holds three per level (`lv`), and `Sim.route` picks one of each for a run, kept in `save.route`.
 - In each clash, the card that costs its owner more HP is shredded for good, from the deck and the collection. If the damage is equal, both sides roll dice to save their card.
 - A duelist with no HP or no cards left loses.
 - Each win pays coins straight into the bank. Losing a duel ends the run and pays nothing for that duel.

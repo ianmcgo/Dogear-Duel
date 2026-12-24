@@ -13,8 +13,8 @@ for(let run=0;run<+R;run++){let stage=0,end='',deck=null,hold=[];const dc=i=>dec
   const N=S.need(stage);if(S.usable(own)<N){end='short';break}
   if(!deck){deck=build(own);if(deck.length<15)throw Error('deck');const left={...own};for(const i of deck)if(--left[i]<1)delete left[i];hold=box?build(left).slice(0,box):[]}
   while(deck.length<N){const h=hold.findIndex(i=>dc(i)<3);if(h>=0){deck.push(...hold.splice(h,1));T.picked=(T.picked||0)+1;continue}const pool=Object.keys(own).flatMap(i=>dc(i)<3?Array(Math.max(0,own[i]-cnt(deck,i)-cnt(hold,i))).fill(i):[]);if(!pool.length)throw Error('pool');deck.push(pool[Math.floor(rnd()*pool.length)]);T.random=(T.random||0)+1}
-  const r=S.RIVALS[stage],s=game(deck.slice(),S.rivalDeck(r,vol),+K,r.skill*SK,r.hp+HP+4*vol);T.m++;for(const i of s.p[0].torn){own[i]--;deck.splice(deck.lastIndexOf(i),1);T.lost++;if(byId[i].up)T.upl++;if(byId[i].r=='R')T.lostR++}for(const i in own)if(own[i]<1)delete own[i];
-  if(s.over=='draw')continue;st[stage][s.over=='a'?0:1]++;
+  const r=S.foes(stage)[process.env.R0?0:Math.floor(rnd()*3)],s=game(deck.slice(),S.rivalDeck(r,vol),+K,r.skill*SK,r.hp+HP+4*vol);T.m++;for(const i of s.p[0].torn){own[i]--;deck.splice(deck.lastIndexOf(i),1);T.lost++;if(byId[i].up)T.upl++;if(byId[i].r=='R')T.lostR++}for(const i in own)if(own[i]<1)delete own[i];
+  if(s.over=='draw')continue;st[S.RIVALS.indexOf(r)][s.over=='a'?0:1]++;
   if(s.over=='b'){end='lost';break}bank+=S.purse(stage,vol);stage++;if(stage==7){end='clear';if(!first){first=run+1;T.fm=(T.fm||[]).concat(T.m-m0)}vol++}}
  if(end=='lost')vol=0;
  T.ends[end]=(T.ends[end]||0)+1;(reach[run]=reach[run]||[]).push(stage);
