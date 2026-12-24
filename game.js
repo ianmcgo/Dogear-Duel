@@ -3,12 +3,13 @@ import { makeArena } from './arena.js';
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), modal = $('#modal'), fly = $('#fly');
 const { byId, base, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY, LEVELS } = Sim;
-const VERSION = 16;
+const VERSION = 17;
 const LINKS = [
   { name: 'Website', url: 'https://ianmcgo.github.io/website/' },
   { name: 'Patreon', url: 'https://www.patreon.com/cw/ianmcg' }
 ];
 const NEWS = [
+  { v: 17, date: 'December 24, 2026', did: ['Settings fits on a phone screen. Audio and Updates are folded, so tap one to open it.'] },
   { v: 16, date: 'December 24, 2026', did: ['New Fullscreen switch in Settings. Leave it on, and the game goes fullscreen again when you tap Start.', 'The vending machine stays the same size whichever pack or element you pick.'] },
   { v: 15, date: 'December 24, 2026', did: ['Element packs. Pick an element and get 1 sure card of it for 15 coins, 2 for 20, or all 3 for 25. Rarity and shiny odds are the same as in a mixed pack.', 'Buy up to 10 packs at once from the vending machine, and open all the cards together.', 'Turn cards over one at a time, or tap Reveal all.', 'Tap a card you have turned over to zoom in.', 'Cards have a proper card back now, in packs and in duels.', 'Card chests in dungeons show three cards face down. Pick one, and it turns over to show what you got. Then you see the two you missed.'] },
   { v: 14, date: 'December 24, 2026', did: ['Runs now go through dungeons. Each one is a new set of branching paths, and you can\'t see what is ahead.', 'Chests hold coins, scraps, or three cards to pick one from. Traps take coins or scraps, or make you shred a card from your deck.', 'A rival may block the way, and a guardian always waits at the end. Beat the guardian to clear the dungeon.', 'Full run: all seven dungeons in a row until you lose or quit. It pays the most, with fewer traps and fewer chests.', 'One dungeon: pick a single dungeon you have reached. It pays half, with more traps and more chests.', 'You need a full deck to enter a dungeon. Inside, you can fight with fewer cards or fill the gaps from the map.'] },
@@ -800,18 +801,23 @@ function wideChanged() {
 for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, wideChanged);
 function settings() {
   const s = save.set;
-  open(`<h2>Settings</h2><button class="btn howb" data-go="how">How to play</button><div class="set">
+  open(`<h2>Settings</h2><button class="btn howb" data-go="how">How to play</button>
+<details class="fold" name="set" id="f-audio"><summary>Audio</summary><div class="set">
 <label for="s-music">Music</label><input type="range" id="s-music" min="0" max="100" value="${s.music}">
 <label for="s-sfx">Sound effects</label><input type="range" id="s-sfx" min="0" max="100" value="${s.sfx}">
+</div></details>
+<div class="set">
 <label for="s-speed">Duel speed</label><select id="s-speed">${[[.75, 'Slow'], [1, 'Normal'], [1.6, 'Fast'], [2.6, 'Very fast']].map(([v, t]) => `<option value="${v}" ${+s.speed === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
 ${canWide() ? `<label for="s-full">Fullscreen</label><input type="checkbox" id="s-full" ${wide() ? 'checked' : ''}>` : ''}
 <label for="s-calm">Less motion</label><input type="checkbox" id="s-calm" ${s.calm ? 'checked' : ''}>
 <label for="s-all">Practice with every card and rival</label><input type="checkbox" id="s-all" ${save.all ? 'checked' : ''} ${screen === 'duel' ? 'disabled' : ''}></div>
-<p style="margin:16px 0 0;font-size:15px;color:var(--soft)">Your game saves itself in this browser. Save it to a file to keep a copy or move it to another device.</p>
-<div class="two" style="margin-top:10px"><button class="btn" data-export>Save to file</button>${screen === 'duel' ? '' : '<button class="btn" data-import>Load from file</button>'}</div>
+<p class="hint">Your game saves itself in this browser. A file lets you move it.</p>
+<div class="two"><button class="btn" data-export>Save to file</button>${screen === 'duel' ? '' : '<button class="btn" data-import>Load from file</button>'}</div>
+<details class="fold" name="set" id="f-news"><summary>Updates<small>Version ${VERSION}</small></summary><div class="news" tabindex="0" role="region" aria-label="Update history">${NEWS.map(n => `<h4>Version ${n.v}<small>${n.date}</small></h4><ul>${n.did.map(x => `<li>${x}</li>`).join('')}</ul>`).join('')}</div></details>
 ${links()}
-<h3 class="nh">Update history</h3><div class="news" tabindex="0" role="region" aria-label="Update history">${NEWS.map(n => `<h4>Version ${n.v}<small>${n.date}</small></h4><ul>${n.did.map(x => `<li>${x}</li>`).join('')}</ul>`).join('')}</div>
 <div class="menu"><button class="btn go" data-close>Done</button>${screen === 'duel' ? '<button class="btn" data-quit>Leave duel</button>' : '<button class="btn" data-reset>Start over</button>'}</div>`);
+  $('.dlg', modal).classList.add('sett');
+  $$('.fold', modal).forEach(d => d.addEventListener('toggle', () => { if (d.open) $$('.fold', modal).forEach(o => { if (o !== d) o.open = false; }); }));
 }
 
 const num = (x, lo, hi, or = 0) => Number.isInteger(x) && x >= lo && x <= hi ? x : or;
