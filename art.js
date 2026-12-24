@@ -209,7 +209,7 @@ const Art = (() => {
   const cache = new Map();
   const memo = (k, f) => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k); };
   const layers = (key, v) => C[key].art(C[key].pal[v % 3]);
-  const variant = id => +id.slice(-1) - 1;
+  const variant = id => +id.split('-')[0].slice(-1) - 1;
   const cutout = (key, v, size = 512) => memo(`cut:${key}:${v}:${size}`, async () =>
     Promise.all(layers(key, v).map(async l => cut(await load(wrap(l, size)), size, size * .012))));
   const flat = (key, v, size = 300) => memo(`flat:${key}:${v}:${size}`, async () => {

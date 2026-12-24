@@ -8,8 +8,10 @@ A single-player card battle game played inside a pop-up storybook. It runs in th
 - In each clash, the card that costs its owner more HP is shredded for good, from the deck and the collection. Equal damage shreds nothing.
 - A duelist with no HP or no cards left loses.
 - Each win pays coins. Cash out to bank them, or go on to the next rival. Losing a duel ends the run and forfeits the coins from that run.
-- Between duels, refill the deck to 15 from the collection. Between runs, the vending machine sells packs of two commons and one uncommon (4 in 5) or rare (1 in 5) for banked coins. A deck holds up to 3 copies of a card, and duplicates can be shredded for coins.
+- Between duels, refill the deck to 15 from the collection. Between runs, the vending machine sells packs of two commons and one uncommon (4 in 5) or rare (1 in 5) for banked coins. A deck holds up to 3 copies of a card.
+- Shred duplicates in the collection for scraps: 1 for a common, 2 for an uncommon, 3 for a rare. Spend 3 scraps to improve a random stat on one copy, or 5 to add a random ability. A copy takes 3 upgrades, one of them an ability, and is named after them, like "Hop In of Power 2 and Speed".
 - If you can't refill the deck, the run ends and you keep its coins. If a run leaves you short of a deck, you get 5 free packs.
+- You start with one deck spot. The next costs 10 coins, and each one after that costs 5 more.
 
 Prices, payouts and the loss rule are in `ECON` in `sim.js`. Set `lossTakesRunCoins` to `false` to keep coins after a loss, or `packsMidRun` to `true` to let the vending machine open during a run.
 
@@ -34,7 +36,6 @@ Then open http://localhost:8123/
 | `art.js` | Paper creatures and scenery, drawn as SVG |
 | `audio.js`, `audio/` | Sound effects and music |
 | `music/` | Scores for the music, as MIDI and Python source |
-| `tests/` | `unit.js` checks the rules, `bal.js` card balance and `camp.js` whole runs, all in Node. `shop.js` and `full.js` play the game in a browser and need Playwright and the local server. Set `FLAT=1` to run them without 3D, which is much faster |
 
 Progress is saved in the browser with `localStorage`. Settings has buttons to save the game to a JSON file and load it back.
 
@@ -42,8 +43,12 @@ The Website and Patreon buttons on the title screen come from `LINKS` at the top
 
 ## Releasing a new version
 
-Raise `VERSION` in `game.js` and the number in `version.json` together. Open copies of the game check `version.json` and show a Refresh button when it is higher than their own.
+Raise `VERSION` in `game.js` and the number in `version.json` together, and add an entry at the top of `NEWS` in `game.js`. Settings shows that list to players. Open copies of the game check `version.json` and show a Refresh button when it is higher than their own.
 
 ## Third-party code
 
 `three.module.min.js` and `three.core.min.js` are three.js r180, under the MIT license.
+
+## Card Dex
+
+`save.dex` lists every base card ever owned and only grows. Cards and deck shows owned cards only; the Dex screen shows found cards and the percent of all cards found.

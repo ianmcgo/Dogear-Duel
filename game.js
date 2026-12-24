@@ -2,35 +2,59 @@ import { makeArena } from './arena.js';
 
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), modal = $('#modal'), fly = $('#fly');
-const { byId, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY } = Sim;
-const VERSION = 3;
+const { byId, base, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY } = Sim;
+const VERSION = 4;
 const LINKS = [
   { name: 'Website', url: 'https://ianmcgo.github.io/website/' },
   { name: 'Patreon', url: 'https://www.patreon.com/cw/ianmcg' }
 ];
-const KEY = 'dogear.v2';
+const NEWS = [
+  { v: 4, date: 'December 24, 2026', did: ['Shredding duplicates now gives scraps instead of coins.', 'Spend 3 scraps to improve a random stat on a card, or 5 to add a random ability.', 'Upgraded cards are named after their upgrades, like Hop In of Power 2 and Speed.', 'New opening screen with Start and Load.', 'Settings shows this list and the links.', 'You start with one deck spot. Buy more on the Cards and deck screen: 10 coins, then 15, then 20.', 'New Card Dex shows every card you have ever found. Cards and deck shows only cards you own.', 'Menus are tidier and fit on a phone screen.'] },
+  { v: 3, date: 'December 24, 2026', did: ['The vending machine opens only between runs and takes banked coins.', 'Save your game to a file and load it back.', 'A Refresh button appears when a new version is out.', 'Wins pay more.'] },
+  { v: 2, date: 'December 24, 2026', did: ['Runs: beat seven rivals in a row, or cash out and keep your coins.', 'Booster packs from a vending machine. You start with 15 common cards.', 'The harder-hit card in each clash is shredded for good.', 'Five free packs if a run leaves you short of a deck.'] },
+  { v: 1, date: 'December 24, 2026', did: ['First version: 60 cards, seven rivals and a deck builder.'] }
+];
+const KEY = 'dogear.v2', SPOTS = 20;
 const rnd = Math.random;
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const old = read('dogear.v1');
 const newBook = (keep = {}) => {
   const d = Sim.starter(rnd);
-  return { v: 2, own: Object.fromEntries(d.map(i => [i, 1])), bank: 0, run: 0, live: false, stage: 0, vol: 0, best: 0, free: 0, runs: 0, clears: 0, wins: 0, losses: 0, packs: 0, decks: [d, [], []], pdecks: [d.slice(), [], []], cur: 0, fresh: [], seen: false, all: false, duel: null, pduel: null, ...keep };
+  return { v: 2, own: Object.fromEntries(d.map(i => [i, 1])), bank: 0, scraps: 0, run: 0, live: false, stage: 0, vol: 0, best: 0, free: 0, runs: 0, clears: 0, wins: 0, losses: 0, packs: 0, decks: [d], pdecks: [d.slice(), [], []], spots: 1, dex: d.slice(), cur: 0, fresh: [], seen: false, all: false, duel: null, pduel: null, ...keep };
 };
 let save = newBook({ set: { music: 55, sfx: 80, speed: 1, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, ...old?.set } });
 const kept = read(KEY);
+if (kept?.v === 2) JSON.stringify(kept).match(/[a-z]+\d-\w+/g)?.forEach(Sim.known);
 if (kept?.v === 2) save = { ...save, ...kept, set: { ...save.set, ...kept.set } };
+function lockSpots(b, kept) {
+  if (kept?.spots) return b;
+  const at = b.duel?.d ?? b.cur, first = b.decks[at]?.length ? at : 0;
+  b.decks = [b.decks[first] || [], ...b.decks.filter((d, i) => i !== first && d.length)];
+  if (!b.all) b.cur = 0;
+  if (b.duel) b.duel.d = 0;
+  b.spots = 1;
+  return b;
+}
+const found = (b, had = []) => { b.dex = [...new Set([...had, ...Object.keys(b.own), ...b.fresh, ...(b.duel ? [...b.duel.s.p[0].deck, ...b.duel.s.p[0].hand, ...b.duel.s.p[0].used, ...b.duel.s.p[0].torn] : [])].map(base))].filter(i => byId[i]); return b; };
+const share = () => Math.floor(save.dex.length / Sim.CARDS.length * 100);
+if (kept?.v === 2) { lockSpots(save, kept); found(save, kept.dex); }
+if (!decksOk(save)) save.cur = 0;
+function decksOk(b) { return !!(b.all ? b.pdecks : b.decks)[b.cur]; }
 const has = id => save.all ? RULES.copies : save.own[id] || 0;
 const inDeck = (d, id) => d.reduce((n, x) => n + (x === id), 0);
+const likes = (d, id) => d.reduce((n, x) => n + (base(x) === base(id)), 0);
 const decks = () => save.all ? save.pdecks : save.decks;
 const deck = () => decks()[save.cur];
 const slot = () => save.all ? 'pduel' : 'duel';
-const tidy = () => { save.decks = save.decks.map(d => d.filter((id, i) => byId[id] && inDeck(d.slice(0, i), id) < Math.min(RULES.copies, save.own[id] || 0))); };
+const tidy = () => { save.decks = save.decks.map(d => d.filter((id, i) => byId[id] && likes(d.slice(0, i), id) < RULES.copies && inDeck(d.slice(0, i), id) < (save.own[id] || 0))); };
 tidy();
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
 store();
 
+const spotPrice = () => ECON.spot + ECON.spotStep * (save.decks.length - 1);
+const ready = d => d.length === RULES.deck;
 const legal = () => Sim.usable(save.own);
-const reach = () => legal() + 3 * (save.free + Math.floor((save.bank + overPay()) / ECON.price));
+const reach = () => legal() + 3 * (save.free + Math.floor(save.bank / ECON.price));
 const canShop = () => ECON.packsMidRun || !save.live;
 const between = () => !save.all && save.live && !save.duel;
 const canCash = () => between() && save.stage > 0;
@@ -68,8 +92,8 @@ const TAB = {
 const tab = k => `<svg viewBox="0 0 40 72">${TAB[k]}</svg>`;
 const tabs = z => [...z].map(tab).join('');
 const inky = s => s.replace(/\{(\w)\}/g, (_, k) => Art.ink(k, 18));
-const words = c => Sim.text(c).map(f => `<p><b>${f.lead}${f.cost ? ' ' + f.cost.map(k => Art.ink(k, 18)).join('') : ''}:</b> ${inky(f.body)}</p>`).join('');
-const plain = c => `${c.n}, ${RARITY[c.r]} ${NAMES[c.c]}, ${INKS[c.ink].name}, Bite ${c.p}, Speed ${c.s}. Rows: ${[...c.z].map(k => ({ F: 'fang', G: 'guard', '.': 'empty' })[k]).join(', ')}. ${Sim.text(c).map(f => f.lead + ': ' + f.body.replace(/\{(\w)\}/g, (_, k) => INKS[k].name + ' ink')).join(' ')}`;
+const words = c => Sim.text(c).map(f => `<p${f.added ? ' class="add"' : ''}><b>${f.lead}${f.cost ? ' ' + f.cost.map(k => Art.ink(k, 18)).join('') : ''}:</b> ${inky(f.body)}</p>`).join('');
+const plain = c => `${c.n}, ${c.up ? `${plural(c.up.n, 'upgrade')}, ` : ''}${RARITY[c.r]} ${NAMES[c.c]}, ${INKS[c.ink].name}, Bite ${c.p}, Speed ${c.s}. Rows: ${[...c.z].map(k => ({ F: 'fang', G: 'guard', '.': 'empty' })[k]).join(', ')}. ${Sim.text(c).map(f => f.lead + ': ' + f.body.replace(/\{(\w)\}/g, (_, k) => INKS[k].name + ' ink')).join(' ')}`;
 const GEM = {
   C: '<circle cx="12" cy="12" r="7" fill="#8b8175"/>',
   U: '<path d="M12 2 L22 12 L12 22 L2 12Z" fill="#2a7fb8"/>',
@@ -78,15 +102,19 @@ const GEM = {
 const gem = k => `<svg class="gem" viewBox="0 0 24 24" aria-hidden="true"><g stroke="#fffaf0" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${GEM[k]}</g></svg>`;
 const COIN = '<svg class="coin" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17.500" r="14" fill="#a86a08"/><circle cx="16" cy="15" r="14" fill="#f2b632"/><circle cx="16" cy="15" r="10.500" fill="none" stroke="#c98612" stroke-width="2"/><path d="M11 9 H18 L22 13 V21 H11Z" fill="#fffaf0"/><path d="M18 9 V13 H22Z" fill="#a86a08"/></svg>';
 const coins = n => `<b class="amt">${COIN}${n}</b>`;
+const SCRAP = '<svg class="coin" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 9 L15 4 L17 14 L6 19Z" fill="#7a55b3" stroke="#fffaf0" stroke-width="2" stroke-linejoin="round"/><path d="M17 8 L29 11 L25 21 L15 17Z" fill="#e4572e" stroke="#fffaf0" stroke-width="2" stroke-linejoin="round"/><path d="M7 18 L20 17 L23 28 L10 29Z" fill="#2a7fb8" stroke="#fffaf0" stroke-width="2" stroke-linejoin="round"/></svg>';
+const scraps = n => `<b class="amt">${SCRAP}${n}</b>`;
+const scrapTag = () => `<span class="purses"><span class="purse panel" aria-label="${plural(save.scraps, 'scrap')}">${SCRAP}<b>${save.scraps}</b><small>scraps</small></span></span>`;
 const purseTag = () => save.all ? '<span class="purses"><span class="purse panel">Practice</span></span>' : `<span class="purses">${save.live ? `<span class="purse risk panel" aria-label="${save.run} coins from this run">${COIN}<b>${save.run}</b><small>this run</small></span>` : ''}<span class="purse panel" aria-label="${save.bank} coins banked">${COIN}<b>${save.bank}</b><small>banked</small></span></span>`;
-const bankTag = () => save.all && screen === 'deck' ? purseTag() : `<span class="purses"><span class="purse panel" aria-label="${save.bank} coins banked">${COIN}<b>${save.bank}</b><small>banked</small></span></span>`;
+const bankTag = () => `<span class="purses"><span class="purse panel" aria-label="${save.bank} coins banked">${COIN}<b>${save.bank}</b><small>banked</small></span></span>`;
 const repurse = () => { const e = $('.purses'); if (e) e.outerHTML = bankTag(); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const pips = c => c.up ? `<i class="pips" aria-hidden="true">${'<svg viewBox="0 0 24 24"><path d="M12 2 L22 13 H16 V22 H8 V13 H2Z" fill="#fff" stroke="#2f6b27" stroke-width="2.500" stroke-linejoin="round"/></svg>'.repeat(c.up.n)}</i>` : '';
 function card(id, { side = 'r', tag = 'button', cls = '', attr = '' } = {}) {
   const c = byId[id];
-  return `<${tag} class="card ${side} ink-${c.ink} r-${c.r} ${cls}" data-id="${id}" ${tag === 'button' ? 'type="button"' : ''} aria-label="${plain(c)}" ${attr}>
-<div class="stock"><div class="h">${Art.ink(c.ink, 20)}<b>${c.n}</b></div><div class="pic"><img alt="" data-art="${id}"><span>${NAMES[c.c]}</span>${gem(c.r)}</div>
-<div class="stat"><span><i class="lg">Bite </i><i class="sm"><svg viewBox="0 0 12 13"><path d="M1 1 L11 6.500 L1 12Z" fill="#fff"/></svg></i>${c.p}</span><span><i class="lg">Speed </i><i class="sm"><svg viewBox="0 0 12 13"><path d="M7 0 L1 7.500 H5 L4 13 L11 5 H7Z" fill="#fff"/></svg></i>${c.s}</span></div>
+  return `<${tag} class="card ${side} ink-${c.ink} r-${c.r} ${c.up ? 'up' : ''} ${cls}" data-id="${id}" ${tag === 'button' ? 'type="button"' : ''} aria-label="${plain(c)}" ${attr}>
+<div class="stock"><div class="h">${Art.ink(c.ink, 20)}<b>${c.up ? `${c.name}<i>${c.of}</i>` : c.n}</b></div><div class="pic"><img alt="" data-art="${id}"><span>${NAMES[c.c]}</span>${gem(c.r)}${pips(c)}</div>
+<div class="stat"><span><i class="lg">Bite </i><i class="sm"><svg viewBox="0 0 12 13"><path d="M1 1 L11 6.500 L1 12Z" fill="#fff"/></svg></i>${c.up?.b ? `<em>${c.p}</em>` : c.p}</span><span><i class="lg">Speed </i><i class="sm"><svg viewBox="0 0 12 13"><path d="M7 0 L1 7.500 H5 L4 13 L11 5 H7Z" fill="#fff"/></svg></i>${c.up?.s ? `<em>${c.s}</em>` : c.s}</span></div>
 <div class="tx">${words(c) || '<p><em>No tricks. Just teeth.</em></p>'}</div></div><div class="tabs">${tabs(c.z)}</div></${tag}>`;
 }
 const back = (ink, tag = 'div') => `<${tag} class="card back ink-${ink}"><div class="stock">${Art.ink(ink, 60)}</div></${tag}>`;
@@ -108,13 +136,14 @@ function apply() {
 
 const links = () => { const l = LINKS.filter(x => /^https:\/\//.test(x.url)); return l.length ? `<nav class="links" aria-label="Links">${l.map(x => `<a class="panel" href="${encodeURI(x.url)}" target="_blank" rel="noopener">${x.name}</a>`).join('')}</nav>` : ''; };
 let parade = 0;
+let begun = false;
 function title() {
   screen = 'title'; duel = null; parade++;
   Sound.play('title');
   const word = 'Dogear Duel';
-  html(app, `<main class="title"><h1 class="logo" aria-label="${word}">${[...word].map((c, i) => c === ' ' ? '<i></i>' : `<span aria-hidden="true" style="--r:${[-5, 3, -2, 5, -4, 3, 0, -4, 4, -3, 5][i]}deg;--y:${[2, -3, 3, 0, -2, 3, 0, -2, 3, -3, 1][i]}%;--d:${.06 * i}s">${c}</span>`).join('')}</h1>
-<div class="foot2">${purseTag()}<nav class="menu"><button class="btn go" data-go="${save[slot()] ? 'resume' : 'rivals'}">${save[slot()] ? 'Resume duel' : save.live ? 'Continue run' : 'New run'}</button><button class="btn" data-go="shop">Vending machine${save.free ? `<i class="tick">${save.free} free</i>` : ''}</button><button class="btn" data-go="deck">Cards and deck</button><button class="btn" data-go="how">How to play</button><button class="btn" data-go="set">Settings</button></nav>${links()}</div></main>`);
-  arena.lift(.02); arena.scene('meadow');
+  html(app, `<main class="title ${begun ? 'home' : ''}"><h1 class="logo" aria-label="${word}">${[...word].map((c, i) => c === ' ' ? '<i></i>' : `<span aria-hidden="true" style="--r:${[-5, 3, -2, 5, -4, 3, 0, -4, 4, -3, 5][i]}deg;--y:${[2, -3, 3, 0, -2, 3, 0, -2, 3, -3, 1][i]}%;--d:${.06 * i}s">${c}</span>`).join('')}</h1>
+${begun ? `<div class="foot2">${purseTag()}<nav class="menu"><button class="btn go" data-go="${save[slot()] ? 'resume' : 'rivals'}">${save[slot()] ? 'Resume duel' : save.live ? 'Continue run' : 'New run'}</button><button class="btn" data-go="shop">Vending machine${save.free ? `<i class="tick">${save.free} free</i>` : ''}</button><button class="btn" data-go="deck">Cards and deck</button><button class="btn" data-go="dex">Card Dex</button><button class="btn" data-go="how">How to play</button><button class="btn" data-go="set">Settings</button></nav></div>` : `<div class="foot2 front"><nav class="menu"><button class="btn go" data-begin>Start</button><button class="btn" data-import>Load</button></nav>${links()}</div>`}</main>`);
+  arena.lift(innerWidth < 761 && innerHeight > innerWidth ? .07 : .02, 1.12); arena.scene('meadow');
   const me = parade;
   (async () => {
     const order = Sim.shuffle({ rng: Date.now() | 0 }, Art.keys.slice());
@@ -131,11 +160,20 @@ function title() {
 const portrait = c => Object.keys(byId).find(k => byId[k].c === c);
 function rivals() {
   const e = checkRun();
+  if (!save.all && !save.duel && !e) {
+    if (legal() < RULES.deck) { shop(); return toast(`You need ${RULES.deck} cards to start a run.`); }
+    if (!ready(deck())) {
+      const other = save.live ? -1 : save.decks.findIndex(ready);
+      if (other < 0) { const n = deck().length; builder(); return toast(`${save.decks.length > 1 && !save.live ? 'None of your decks is full' : `Your deck has ${n} of ${RULES.deck} cards`}. Fill it to ${save.live ? 'go on' : 'start a run'}.`); }
+      save.cur = other; store();
+    }
+  }
   screen = 'rivals'; parade++;
   Sound.play('title');
-  const d = deck().length;
-  html(app, `<main class="page"><div class="wrap"><div class="hd"><h2>${save.all ? 'Practice' : save.vol ? `Volume ${save.vol + 1}` : 'The climb'}</h2>${purseTag()}${canCash() ? '<button class="btn" data-cash>Cash out</button>' : ''}<button class="btn" data-go="deck">Edit deck</button><button class="btn" data-go="title">Main menu</button></div>
-<p class="note">${save.all ? 'Every card and rival is open. Nothing here is won or lost.' : `${d < RULES.deck ? `Your deck has ${d} of ${RULES.deck} cards. ${legal() < RULES.deck ? 'Open packs in the vending machine on the main menu.' : 'Fill it before the next duel.'} ` : ''}${save.live ? `Lose a duel and the run ends, and the coins from this run are gone.${canCash() ? ' Cash out to bank them.' : ''}` : 'Beat all seven in one run.'}${save.vol ? ` Rivals have ${save.vol * 4} more HP and rarer cards, and pay more.` : ''}`}</p>
+  const full = decks().map((d, i) => i).filter(i => ready(decks()[i]));
+  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>${save.all ? 'Practice' : save.vol ? `Volume ${save.vol + 1}` : 'The climb'}</h2>${canCash() ? `<button class="btn" data-cash>Cash out ${coins(save.run)}</button>` : ''}<button class="btn" data-go="title">Main menu</button></div>
+<p class="note">${save.all ? 'Every card and rival is open. Nothing here is won or lost.' : `${save.live ? `Lose a duel and the run ends, and the coins from this run are gone.${canCash() ? ' Cash out to bank them.' : ''}` : 'Beat all seven in one run.'}${save.vol ? ` Rivals have ${save.vol * 4} more HP and rarer cards, and pay more.` : ''}`}</p>
+${full.length > 1 && !save[slot()] ? `<div class="filt pickd" role="group" aria-label="Deck to use">${full.map(i => `<button class="chip" id="slot-${i}" data-slot="${i}" aria-pressed="${save.cur === i}">Deck ${i + 1}</button>`).join('')}</div>` : ''}
 <div class="rivals">${RIVALS.map((r, i) => {
     const on = save.all || i === save.stage, met = save.all || i <= Math.max(save.best, save.stage), S = Art.SCENES[r.scene], done = !save.all && i < save.stage;
     return `<button class="rv panel ${on && !save.all ? 'next' : ''} ${met ? '' : 'dark'}" data-duel="${r.id}" ${on ? '' : 'disabled'}><div class="sc" style="background:${S.sky};--g:${S.page}"><img alt="" data-art="${portrait(r.c)}"></div><div class="bd"><h3>${met ? r.name : 'Not met yet'}</h3><p>${met ? `${r.title}, ${r.hp + save.vol * 4} HP` : `Rival ${i + 1} of ${RIVALS.length}`}</p>${done || save.all ? '' : `<p class="pay">Pays ${coins(Sim.purse(i, save.vol))}</p>`}</div>${done ? '<span class="dn">Beaten</span>' : on && !save.all ? `<span class="dn up">${save.duel ? 'Resume' : 'Up next'}</span>` : ''}</button>`;
@@ -162,65 +200,117 @@ function runOver(e) {
 
 let filt = 'all';
 const used = id => Math.max(...save.decks.map(d => inDeck(d, id)));
-const why = id => { const n = save.own[id] || 0; return save.duel ? 'Finish your duel first' : n <= Math.max(1, used(id)) ? 'All copies are in a deck' : n <= RULES.copies && legal() <= RULES.deck ? `You need ${RULES.deck} cards` : ''; };
-const spare = id => !save.all && save.own[id] > 1 && !why(id);
-const over = () => Object.keys(save.own).filter(i => save.own[i] > RULES.copies);
-const overPay = () => over().reduce((n, i) => n + (save.own[i] - RULES.copies) * ECON.shred[byId[i].r], 0);
-const overBtn = () => !save.all && !save.duel && overPay() ? `<button class="btn" data-over id="over">Shred extras past ${RULES.copies}, get ${coins(overPay())}</button>` : '';
-function entry(c) {
-  const own = save.own[c.id] || 0, n = inDeck(deck(), c.id), top = Math.min(RULES.copies, has(c.id));
-  return `<div class="own">${card(c.id, { cls: (n ? 'in' : '') + (save.fresh.includes(c.id) ? ' new' : ''), attr: `data-put="${c.id}" id="g-${c.id}"` })}
-<div class="ct"><button data-cut="${c.id}" id="c-${c.id}" aria-label="Take out ${c.n}" ${n ? '' : 'disabled'}>&minus;</button><span><b>${n}</b> in deck<small>${save.all ? 'All unlocked' : `You own ${own}`}</small></span><button data-put="${c.id}" id="p-${c.id}" aria-label="Add ${c.n}" ${n < top ? '' : 'disabled'}>+</button></div>
-${!save.all && own > 1 ? `<button class="sh" data-shred="${c.id}" id="s-${c.id}" ${spare(c.id) ? '' : 'disabled'} aria-label="Shred one ${c.n} for ${plural(ECON.shred[c.r], 'coin')}">${spare(c.id) ? `Shred one, get ${coins(ECON.shred[c.r])}` : why(c.id)}</button>` : ''}</div>`;
+const bulk = id => Sim.owned(save.own)[base(id)] || 0;
+const why = id => { const n = save.own[id] || 0; return save.duel ? 'Finish your duel first' : bulk(id) < 2 ? 'Your only copy' : n <= used(id) ? (n > 1 ? 'All copies are in a deck' : 'In a deck') : bulk(id) <= RULES.copies && legal() <= RULES.deck ? `You need ${RULES.deck} cards` : ''; };
+const spare = id => !save.all && save.own[id] > 0 && !why(id);
+const pay = id => ECON.scrap[byId[id].r];
+const extra = id => id === base(id) ? Math.max(0, Math.min(save.own[id] - used(id), bulk(id) - RULES.copies)) : 0;
+const over = () => Object.keys(save.own).filter(extra);
+const overPay = () => over().reduce((n, i) => n + extra(i) * pay(i), 0);
+const overBtn = () => !save.all && !save.duel && overPay() ? `<button class="btn" data-over id="over">Shred extras past ${RULES.copies}, get ${scraps(overPay())}</button>` : '';
+function entry(id) {
+  const c = byId[id], own = save.own[id] || 0, n = inDeck(deck(), id), room = n < has(id) && likes(deck(), id) < RULES.copies;
+  return `<div class="own">${card(id, { cls: (n ? 'in' : '') + (save.fresh.includes(id) ? ' new' : ''), attr: `data-put="${id}" id="g-${id}"` })}
+<div class="ct"><button data-cut="${id}" id="c-${id}" aria-label="Take out ${c.n}" ${n ? '' : 'disabled'}>&minus;</button><span><b>${n}</b> in deck<small>${save.all ? 'All unlocked' : `You own ${own}`}</small></span><button data-put="${id}" id="p-${id}" aria-label="Add ${c.n}" ${room ? '' : 'disabled'}>+</button></div>
+${save.all ? '' : `<button class="sh ${(c.up?.n || 0) >= ECON.ups ? 'done' : 'upg'}" data-up="${id}" id="u-${id}">${(c.up?.n || 0) >= ECON.ups ? 'Fully upgraded' : 'Upgrade'}</button>`}${!save.all && bulk(id) > 1 ? `<button class="sh" data-shred="${id}" id="s-${id}" ${spare(id) ? '' : 'disabled'} aria-label="Shred one ${c.n} for ${plural(pay(id), 'scrap')}">${spare(id) ? `Shred one, get ${scraps(pay(id))}` : why(id)}</button>` : ''}</div>`;
 }
+const mine = c => save.all ? [c.id] : Object.keys(save.own).filter(i => base(i) === c.id).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+
 function builder() {
   screen = 'deck'; parade++;
   const d = deck();
-  const list = Sim.CARDS.filter(c => filt === 'all' || (filt === 'in' ? d.includes(c.id) : filt === 'dup' ? save.own[c.id] > 1 : c.ink === filt));
-  const y = $('.page')?.scrollTop || 0, found = Object.keys(save.own).length;
+  const list = Sim.CARDS.filter(c => filt === 'all' || (filt === 'in' ? likes(d, c.id) : filt === 'up' || (filt === 'dup' ? !save.all && bulk(c.id) > 1 : c.ink === filt))).flatMap(c => { const m = mine(c); return m.filter(i => filt === 'in' ? d.includes(i) : filt !== 'up' || byId[i].up); });
+  const y = $('.page')?.scrollTop || 0, kinds = Object.keys(Sim.owned(save.own)).length;
   const cnt = k => d.filter(i => byId[i].ink === k).length;
-  const rows = Sim.CARDS.filter(c => d.includes(c.id));
-  html(app, `<main class="page"><div class="wrap"><div class="hd"><h2>Cards and deck</h2>${bankTag()}${between() ? '<button class="btn go" data-go="rivals">Done</button>' : '<button class="btn" data-go="title">Main menu</button>'}</div>
-<div class="build"><div><div class="filt" role="group" aria-label="Filter cards">${[['all', 'All'], ['in', 'In deck'], ['dup', 'Duplicates'], ...Object.keys(INKS).map(k => [k, Art.ink(k, 18) + INKS[k].name])].map(([k, t]) => `<button class="chip" id="f-${k}" data-filt="${k}" aria-pressed="${filt === k}">${t}</button>`).join('')}</div>
-${list.length ? '' : `<p class="note">${filt === 'dup' ? 'No duplicates yet. Booster packs can hold cards you already own.' : 'No cards here yet.'}</p>`}
-<div class="grid">${list.map(c => has(c.id) ? entry(c) : `<div class="own hid" title="Not found yet. Look in booster packs.">${back(c.ink)}<div class="ct"><span>Not found<small>${gem(c.r)} ${RARITY[c.r]}</small></span></div></div>`).join('')}</div></div>
+  const rows = Sim.CARDS.flatMap(c => [...new Set(d.filter(i => base(i) === c.id))]).map(i => byId[i]);
+  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Cards and deck</h2>${save.all ? purseTag() : scrapTag()}${between() && ready(d) ? '<button class="btn go" data-go="rivals">Done</button>' : '<button class="btn" data-go="title">Main menu</button>'}</div>
+<div class="build"><div><div class="filt" role="group" aria-label="Filter cards">${[['all', 'All'], ['in', 'In deck'], ['dup', 'Duplicates'], ['up', 'Upgraded'], ...Object.keys(INKS).map(k => [k, Art.ink(k, 18) + INKS[k].name])].map(([k, t]) => `<button class="chip" id="f-${k}" data-filt="${k}" aria-pressed="${filt === k}">${t}</button>`).join('')}</div>
+${list.length ? '' : `<p class="note">${filt === 'up' ? 'No upgrades yet. Shred duplicates for scraps, then upgrade a card.' : filt === 'dup' ? 'No duplicates yet. Booster packs can hold cards you already own.' : 'No cards here yet.'}</p>`}
+<div class="grid">${list.map(entry).join('')}</div></div>
 <aside class="side panel"><h3><span>Deck ${save.cur + 1}</span><span style="${d.length === RULES.deck ? '' : 'color:var(--red)'}">${d.length} of ${RULES.deck}</span></h3>
-<div class="two" style="margin-top:10px">${[0, 1, 2].map(i => `<button class="chip" id="slot-${i}" data-slot="${i}" aria-pressed="${save.cur === i}" style="flex:1;justify-content:center;background:#f0e6d3" aria-label="Deck ${i + 1}">${i + 1}</button>`).join('')}</div>
-<div class="list">${rows.map(c => `<button data-cut="${c.id}" id="l-${c.id}" aria-label="Take out one ${c.n}">${Art.ink(c.ink, 17)}<span>${c.n}</span>${gem(c.r)}<small>x${inDeck(d, c.id)}</small></button>`).join('')}</div>
-<p style="margin:0 0 10px;font-size:15px;color:var(--soft)">${save.all ? 'Practice deck.' : `You own ${plural(Object.values(save.own).reduce((a, b) => a + b, 0), 'card')}, ${found} different.`} ${cnt('B') > 9 ? 'Bare cards give no ink, so bursts will be rare.' : `Up to ${RULES.copies} copies of a card. Fewer ink colours means more bursts.`}</p>
+<div class="spots">${decks().map((x, i) => `<button class="chip" id="slot-${i}" data-slot="${i}" aria-pressed="${save.cur === i}" aria-label="Deck ${i + 1}, ${x.length} of ${RULES.deck} cards">${i + 1}${ready(x) ? '' : `<small>${x.length}/${RULES.deck}</small>`}</button>`).join('')}${save.all || save.decks.length >= SPOTS ? '' : `<button class="chip lock" id="spot" data-spot aria-label="Buy deck spot ${save.decks.length + 1} for ${spotPrice()} coins"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11 V8 A5 5 0 0 1 17 8 V11" fill="none" stroke="currentColor" stroke-width="3"/><rect x="4" y="10" width="16" height="12" rx="2" fill="currentColor"/></svg>${coins(spotPrice())}</button>`}</div>
+<div class="list">${rows.map(c => `<button ${c.up ? 'class="long" ' : ''}data-cut="${c.id}" id="l-${c.id}" aria-label="Take out one ${c.n}">${Art.ink(c.ink, 17)}<span>${c.n}</span>${gem(c.r)}<small>x${inDeck(d, c.id)}</small></button>`).join('')}</div>
+<p class="facts">${save.all ? 'Practice deck.' : `You own ${plural(Object.values(save.own).reduce((a, b) => a + b, 0), 'card')}, ${kinds} different.`} ${cnt('B') > 9 ? 'Bare cards give no ink, so bursts will be rare.' : `Up to ${RULES.copies} copies of a card. Fewer ink colours means more bursts.`}</p>
 <div class="two"><button class="btn" data-auto id="auto">Fill for me</button><button class="btn" data-clear id="clear">Clear</button>${overBtn()}</div></aside></div></div></main>`);
   $('.page').scrollTop = y;
 }
+function dex() {
+  screen = 'dex'; parade++;
+  const got = Sim.CARDS.filter(c => save.dex.includes(c.id));
+  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Card Dex</h2><span class="purses"><span class="purse pct panel"><b>${share()}%</b><small>found</small></span></span><button class="btn" data-go="title">Main menu</button></div>
+<div class="grid">${got.map(c => `<div class="own">${card(c.id, { tag: 'div' })}</div>`).join('')}</div></div></main>`);
+}
 function put(id) {
-  const d = deck(), n = inDeck(d, id), top = Math.min(RULES.copies, has(id));
-  if (n >= top) { click('no'); return toast(n === RULES.copies ? `A deck holds up to ${RULES.copies} copies of a card.` : `${n > 1 ? `All ${n} copies are` : 'Your only copy is'} in the deck.`); }
+  const d = deck(), n = inDeck(d, id), full = likes(d, id) >= RULES.copies;
+  if (full || n >= has(id)) { click('no'); return toast(full ? `A deck holds up to ${RULES.copies} copies of a card.` : `${n > 1 ? `All ${n} copies are` : 'Your only copy is'} in the deck.`); }
   if (d.length >= RULES.deck) { click('no'); return toast('Your deck is full. Take a card out first.'); }
   d.push(id); click('flip');
   save.fresh = save.fresh.filter(x => x !== id);
   store(); redraw();
 }
 function cut(id) { const d = deck(), i = d.lastIndexOf(id); if (i < 0) return; d.splice(i, 1); click('fold'); store(); redraw(); }
-function shred(id) {
+function askSpot() {
+  const price = spotPrice(), n = save.decks.length + 1, ok = save.bank >= price;
+  click('tick');
+  open(`<h2>Buy deck spot ${n}?</h2><p>It costs ${coins(price)}. You have ${coins(save.bank)} banked${ok ? '' : `, so you need ${plural(price - save.bank, 'more coin')}`}.</p><p>All your decks share one collection. A card destroyed in a duel leaves every deck that used it.</p><div class="menu"><button class="btn go" data-close>${ok ? 'Not now' : 'Back'}</button>${ok ? '<button class="btn" data-buyspot>Buy it</button>' : ''}</div>`);
+}
+function buySpot() {
+  const price = spotPrice();
+  if (save.all || save.bank < price || save.decks.length >= SPOTS) return click('no');
+  save.bank -= price; save.decks.push([]); save.cur = save.decks.length - 1; store();
+  modal.innerHTML = ''; click('good'); redraw(); toast(`Deck ${save.decks.length} is ready to fill.`);
+}
+function shred(id, sure) {
   if (!spare(id)) return click('no');
-  save.own[id]--; save.bank += ECON.shred[byId[id].r]; store();
-  click('shred'); redraw(); toast(`Shredded one ${byId[id].n} for ${plural(ECON.shred[byId[id].r], 'coin')}.`);
+  if (byId[id].up && !sure) {
+    click('tick');
+    return open(`<h2>Shred an upgraded card?</h2><div class="one">${card(id, { tag: 'div' })}</div><p style="text-align:center">You get ${scraps(pay(id))} back and lose its ${plural(byId[id].up.n, 'upgrade')}.</p><div class="menu"><button class="btn go" data-close>Keep it</button><button class="btn" data-sure="${id}">Shred it</button></div>`);
+  }
+  if (--save.own[id] < 1) delete save.own[id];
+  save.scraps += pay(id); save.fresh = save.fresh.filter(x => save.own[x]); store();
+  modal.innerHTML = ''; click('shred'); redraw(); toast(`Shredded one ${byId[id].n} for ${plural(pay(id), 'scrap')}.`);
 }
 function shredOver() {
   const n = overPay(); if (!n || save.duel) return;
-  for (const i of over()) save.own[i] = RULES.copies;
-  save.bank += n; store(); click('shred'); redraw(); toast(`Shredded the extras for ${plural(n, 'coin')}.`);
+  for (const i of over()) { save.own[i] -= extra(i); if (save.own[i] < 1) delete save.own[i]; }
+  save.scraps += n; store(); click('shred'); redraw(); toast(`Shredded the extras for ${plural(n, 'scrap')}.`);
+}
+const KINDS = { stat: ['Improve a stat', 'Power, Speed or Guard', 'No stat left to improve'], skill: ['Add an ability', 'One random ability', 'No ability left to add'] };
+function bench(id, from) {
+  const c = byId[id], left = ECON.ups - (c.up?.n || 0), n = save.own[id] || 0;
+  let gain = '';
+  if (from) {
+    const o = byId[from];
+    gain = c.p > o.p ? `Power up: Bite ${o.p} is now ${c.p}` : c.s > o.s ? `Speed up: ${o.s} is now ${c.s}` : c.z !== o.z ? `New guard in row ${[...c.z].findIndex((k, i) => k !== o.z[i]) + 1}` : `New ability: ${c.of.match(/\w+$/)[0]}`;
+    say(`${gain}. ${plain(c)}`);
+  }
+  const opt = k => { const price = ECON[k], any = Sim.choices(id, k).length; return `<button class="btn upk" data-improve="${k}" data-of="${id}" ${any && save.scraps >= price && !save.duel ? '' : 'disabled'}><span>${KINDS[k][0]}<small>${any ? KINDS[k][1] : k === 'skill' && c.up?.x ? 'This card has its extra ability' : KINDS[k][2]}</small></span>${scraps(price)}</button>`; };
+  open(`<h2>${from ? c.n : `Upgrade ${c.n}`}</h2>${from ? `<p class="gain">${gain}.</p>` : ''}<div class="bench"><div class="one ${from ? 'glow' : ''}">${card(id, { tag: 'div' })}</div><div><p class="have">You have ${scraps(save.scraps)} ${save.scraps === 1 ? 'scrap' : 'scraps'}.</p>
+${left ? opt('stat') + opt('skill') : '<p><b>This card is fully upgraded.</b></p>'}
+<p class="hint">${save.duel ? 'Finish your duel first.' : left ? `Random, and it goes into the card's name. ${from ? '' : n > 1 ? `This upgrades one of your ${n} copies. ` : ''}${plural(left, 'upgrade')} left, one ability at most.` : ''} If this card is shredded, its upgrades are gone.</p></div></div><div class="menu"><button class="btn ${from ? 'go' : ''}" data-close>Done</button></div>`);
+}
+function improve(kind, id) {
+  if (save.all || save.duel || !save.own[id] || save.scraps < ECON[kind]) return click('no');
+  const to = Sim.upgrade(id, kind, rnd);
+  if (!to) return click('no');
+  save.scraps -= ECON[kind];
+  if (--save.own[id] < 1) delete save.own[id];
+  save.own[to] = (save.own[to] || 0) + 1;
+  for (const d of save.decks) { const i = d.indexOf(id); if (i >= 0) d[i] = to; }
+  save.fresh = save.fresh.filter(x => x !== id);
+  store(); click('good'); redraw(); bench(to, id);
 }
 function redraw() {
-  const f = document.activeElement?.id; (screen === 'shop' ? shop : builder)();
+  const f = document.activeElement?.id; (screen === 'shop' ? shop : screen === 'rivals' ? rivals : builder)();
   const e = f && document.getElementById(f); if (e) (e.disabled ? e.closest('.own')?.querySelector('button') : e)?.focus({ preventScroll: true });
 }
 function auto() {
-  const d = deck(), n = {}, own = Sim.CARDS.map(c => c.id).filter(has);
+  const d = deck(), n = {}, own = save.all ? Sim.CARDS.map(c => c.id) : Object.keys(save.own);
   for (const i of own) if (byId[i].ink !== 'B') n[byId[i].ink] = (n[byId[i].ink] || 0) + Math.min(RULES.copies, has(i)) * ({ C: 1, U: 1.5, R: 2.5 })[byId[i].r] + inDeck(d, i) * .5;
   const best = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
-  const rank = i => ({ C: 0, U: 1.2, R: 3 })[byId[i].r] + (best.includes(byId[i].ink) ? 1.5 : 0) + (byId[i].ink === 'B' ? .8 : 0) + rnd() * .5;
+  const rank = i => ({ C: 0, U: 1.2, R: 3 })[byId[i].r] + (byId[i].up?.n || 0) + (best.includes(byId[i].ink) ? 1.5 : 0) + (byId[i].ink === 'B' ? .8 : 0) + rnd() * .5;
   const pool = own.flatMap(i => Array(Math.max(0, Math.min(RULES.copies, has(i)) - inDeck(d, i))).fill(i)).map(i => [i, rank(i)]).sort((a, b) => b[1] - a[1]);
-  for (const [i] of pool) if (d.length < RULES.deck) d.push(i);
+  for (const [i] of pool) if (d.length < RULES.deck && likes(d, i) < RULES.copies) d.push(i);
   click('flip'); store(); redraw();
 }
 
@@ -251,11 +341,11 @@ function shop() {
   screen = 'shop'; parade++;
   Sound.play('title');
   const shut = !canShop(), ok = !shut && (save.free > 0 || save.bank >= ECON.price), short = ECON.price - save.bank, need = RULES.deck - legal();
-  html(app, `<main class="page"><div class="wrap shopw"><div class="hd"><h2>Vending machine</h2>${bankTag()}<button class="btn" data-go="title">Main menu</button></div>
-<div class="shop">${machine()}<div class="offer panel"><h3>Booster pack</h3><p>Three cards. You can pull cards you already own.</p>
+  html(app, `<main class="page vend"><div class="wrap shopw"><div class="hd solo"><h2>Vending machine</h2>${bankTag()}<button class="btn" data-go="title">Main menu</button></div>
+<div class="shop">${machine()}<div class="offer panel"><h3>Booster pack</h3><p>Three cards. Duplicates can turn up.</p>
 <ul><li>${gem('C')}<span>Two commons</span></li><li>${gem('U')}<span>Then an uncommon, 4 packs in 5</span></li><li>${gem('R')}<span>Or a rare, 1 pack in 5</span></li></ul>
 <button class="btn go buy" data-buy id="buy" ${ok ? '' : 'disabled'}>${save.free ? `Free pack, ${save.free} left` : `Buy a pack ${coins(ECON.price)}`}</button>
-<p class="hint">${shut ? 'Closed during a run. Finish the run or cash out, then spend your banked coins here.' : `${need > 0 ? `<b>You need ${plural(need, 'more card')} to fill a deck.</b> ` : ''}${save.free ? '' : ok ? `You can afford ${plural(Math.floor(save.bank / ECON.price), 'pack')}.` : `You need ${plural(short, 'more coin')}. Win duels or shred duplicates.`}`}</p>${overBtn()}</div></div></div></main>`);
+<p class="hint">${shut ? 'Closed during a run. Finish the run or cash out, then spend your banked coins here.' : `${need > 0 ? `<b>You need ${plural(need, 'more card')} to fill a deck.</b> ` : ''}${save.free ? '' : ok ? `You can afford ${plural(Math.floor(save.bank / ECON.price), 'pack')}.` : `You need ${plural(short, 'more coin')}. Win duels to earn them.`}`}</p></div></div></div></main>`);
   if (e) runOver(e);
 }
 async function buy() {
@@ -267,7 +357,7 @@ async function buy() {
   if (free) save.free--; else save.bank -= ECON.price;
   save.packs++;
   for (const id of ids) {
-    const n = save.own[id] = (save.own[id] || 0) + 1;
+    save.own[id] = (save.own[id] || 0) + 1; const n = bulk(id); if (!save.dex.includes(base(id))) save.dex.push(base(id));
     if (n === 1) save.fresh = [...save.fresh, id].slice(-24);
     pulls.push({ id, n });
   }
@@ -301,7 +391,7 @@ function turnUp(i) {
   const x = pulls[i], el = $$('.pull', modal)[i]; if (!x || x.up || !el) return;
   x.up = true;
   const c = byId[x.id], extra = x.n > RULES.copies;
-  html(el, `${card(x.id, { tag: 'div' })}<p class="cap">${gem(c.r)}<b>${RARITY[c.r]}</b><span>${x.n === 1 ? 'New card' : extra ? `Copy ${x.n}, worth ${plural(ECON.shred[c.r], 'coin')} shredded` : `You now own ${x.n}`}</span></p>`);
+  html(el, `${card(x.id, { tag: 'div' })}<p class="cap">${gem(c.r)}<b>${RARITY[c.r]}</b><span>${x.n === 1 ? 'New card' : extra ? `Copy ${x.n}, worth ${plural(ECON.scrap[c.r], 'scrap')}` : `You now own ${x.n}`}</span></p>`);
   el.classList.add('up', 'g-' + c.r);
   Sound.fx(c.r === 'R' ? 'rare' : c.r === 'U' ? 'good' : 'flip');
   say(`${RARITY[c.r]}: ${plain(c)}`);
@@ -338,6 +428,7 @@ function how(next) {
 <li><svg viewBox="0 0 40 40"><path d="M23 2 L8 23 H19 L15 38 L32 16 H21Z" fill="#f2b632" stroke="#5a4a5a" stroke-width="2.500" stroke-linejoin="round"/></svg><span><b>Speed.</b> The faster card strikes first. A knockout stops the reply. Ties strike together.</span></li></ul>
 <p style="margin-top:14px"><b>The harder-hit card is shredded.</b> Whichever card costs its owner more HP in a clash is destroyed for good, from the deck and the collection. Equal damage shreds nothing. A duelist with no cards left loses, whatever their HP. Bleeding and torn pages don't count.</p>
 <p><b>Runs.</b> Wins pay coins. After each win you can cash out and bank them, or face the next rival. Lose, and the coins from the run are gone. Refill your deck to ${RULES.deck} after each duel from your collection, with up to ${RULES.copies} copies of a card. If you can't, the run ends and you keep its coins. Between runs, spend banked coins on packs in the vending machine. If a run leaves you short of a deck, you get ${ECON.pity} free packs.</p>
+<p><b>Scraps.</b> Shred duplicates in your collection for scraps: ${ECON.scrap.C} for a common, ${ECON.scrap.U} for an uncommon, ${ECON.scrap.R} for a rare. Spend ${ECON.stat} to improve a random stat on one card, or ${ECON.skill} to add a random ability. Power raises Bite, and Guard fills an empty row. A card can take ${ECON.ups} upgrades, and they show in its name. Cards shredded in a duel give no scraps.</p>
 <p>You start each duel with ${RULES.hp} HP. From round ${RULES.tearFrom} the pages tear and both sides lose HP, so nobody can stall.</p>
 <div class="menu"><button class="btn go" ${next ? `data-duel="${next}"` : 'data-close'}>${next ? 'Start the duel' : 'Got it'}</button></div>`);
 }
@@ -351,11 +442,13 @@ function settings() {
 <label for="s-all">Practice with every card and rival</label><input type="checkbox" id="s-all" ${save.all ? 'checked' : ''} ${screen === 'duel' ? 'disabled' : ''}></div>
 <p style="margin:16px 0 0;font-size:15px;color:var(--soft)">Your game saves itself in this browser. Save it to a file to keep a copy or move it to another device.</p>
 <div class="two" style="margin-top:10px"><button class="btn" data-export>Save to file</button>${screen === 'duel' ? '' : '<button class="btn" data-import>Load from file</button>'}</div>
+${links()}
+<h3 class="nh">Update history</h3><div class="news" tabindex="0" role="region" aria-label="Update history">${NEWS.map(n => `<h4>Version ${n.v}<small>${n.date}</small></h4><ul>${n.did.map(x => `<li>${x}</li>`).join('')}</ul>`).join('')}</div>
 <div class="menu"><button class="btn go" data-close>Done</button>${screen === 'duel' ? '<button class="btn" data-quit>Leave duel</button>' : '<button class="btn" data-reset>Start over</button>'}</div>`);
 }
 
 const num = (x, lo, hi, or = 0) => Number.isInteger(x) && x >= lo && x <= hi ? x : or;
-const real = id => typeof id === 'string' && Object.hasOwn(byId, id);
+const real = id => Sim.known(id);
 const ids = (a, max) => Array.isArray(a) && a.length <= max && a.every(real);
 function goodDuel(d) {
   if (!d || !rivalOf(d.r) || !d.s || !Array.isArray(d.s.p) || d.s.p.length !== 2 || d.s.over || !Number.isInteger(d.s.rng) || num(d.s.round, 1, 99) < 1) return null;
@@ -365,18 +458,19 @@ function goodDuel(d) {
     if (!p.st || !Object.entries(p.st).every(([k, v]) => Object.hasOwn(STATUS, k) && num(v, 1, 99))) return null;
   }
   const side = p => ({ hp: p.hp, max: p.max, ink: [...p.ink], st: { ...p.st }, deck: [...p.deck], hand: [...p.hand], used: [...p.used], torn: [...p.torn] });
-  return { r: d.r, d: num(d.d, 0, 2), s: { rng: d.s.rng, round: d.s.round, over: null, p: d.s.p.map(side) } };
+  return { r: d.r, d: num(d.d, 0, SPOTS - 1), s: { rng: d.s.rng, round: d.s.round, over: null, p: d.s.p.map(side) } };
 }
 function readSave(j) {
   const x = j?.game === 'Dogear Duel' ? j.save : null;
   if (!x || x.v !== 2 || !x.own || typeof x.own !== 'object' || !Object.keys(x.own).every(real)) return null;
   const n = newBook(), big = 1e6, three = a => [0, 1, 2].map(i => ids(a?.[i], RULES.deck) ? [...a[i]] : []);
-  for (const k of ['bank', 'run', 'vol', 'free', 'runs', 'clears', 'wins', 'losses', 'packs']) n[k] = num(x[k], 0, k === 'vol' || k === 'free' ? 999 : big);
+  for (const k of ['bank', 'scraps', 'run', 'vol', 'free', 'runs', 'clears', 'wins', 'losses', 'packs']) n[k] = num(x[k], 0, k === 'vol' || k === 'free' ? 999 : big);
   n.own = Object.fromEntries(Object.entries(x.own).filter(([, c]) => num(c, 1, 9999)));
-  n.stage = num(x.stage, 0, RIVALS.length - 1); n.best = num(x.best, 0, RIVALS.length - 1); n.cur = num(x.cur, 0, 2);
+  n.stage = num(x.stage, 0, RIVALS.length - 1); n.best = num(x.best, 0, RIVALS.length - 1); n.cur = num(x.cur, 0, SPOTS - 1);
   n.live = x.live === true; n.seen = x.seen === true; n.all = x.all === true;
   n.fresh = ids(x.fresh, 24) ? [...x.fresh] : [];
-  n.decks = three(x.decks); n.pdecks = three(x.pdecks); n.duel = n.live ? goodDuel(x.duel) : null; n.pduel = goodDuel(x.pduel);
+  n.decks = Array.isArray(x.decks) && x.decks.length ? x.decks.slice(0, SPOTS).map(d => ids(d, RULES.deck) ? [...d] : []) : [[]]; n.pdecks = three(x.pdecks); n.duel = n.live ? goodDuel(x.duel) : null; n.pduel = goodDuel(x.pduel);
+  found(n, Array.isArray(x.dex) ? x.dex.filter(i => real(i) && base(i) === i) : []); lockSpots(n, x); if (!decksOk(n)) n.cur = 0; if (n.duel && !n.decks[n.duel.d]) n.duel.d = 0;
   const s = x.set || {}, vol = (v, or) => num(v, 0, 100, or);
   n.set = { music: vol(s.music, save.set.music), sfx: vol(s.sfx, save.set.sfx), speed: [.75, 1, 1.6, 2.6].includes(+s.speed) ? +s.speed : 1, calm: s.calm === true };
   return n;
@@ -415,7 +509,7 @@ function importSave() {
 }
 function loadSave() {
   if (!incoming) return;
-  save = incoming; incoming = null; tidy(); store(); apply();
+  save = incoming; incoming = null; begun = true; tidy(); store(); apply();
   modal.innerHTML = ''; click('good'); title(); toast('Game loaded.');
 }
 let checked = 0;
@@ -677,7 +771,7 @@ ${out ? `<p>${over === 'a' ? `${r.name} ran out of cards.` : 'You ran out of car
   $('.dlg', modal).style.maxWidth = '760px';
 }
 
-const GO = { title, rivals, shop, deck: () => { Sound.play('title'); builder(); }, how: () => how(), set: settings, resume: () => { const d = save[slot()]; d ? begin(rivalOf(d.r), d.s) : rivals(); } };
+const GO = { dex, title, rivals, shop, deck: () => { Sound.play('title'); builder(); }, how: () => how(), set: settings, resume: () => { const d = save[slot()]; d ? begin(rivalOf(d.r), d.s) : rivals(); } };
 function route(t) {
   const d = t.dataset;
   if (d.go) { click('tick'); if (!['set', 'how'].includes(d.go)) { delete modal.dataset.lock; modal.innerHTML = ''; if (d.go !== 'resume') duel = null; } return GO[d.go](); }
@@ -687,6 +781,9 @@ function route(t) {
   if (d.put) return put(d.put);
   if (d.cut) return cut(d.cut);
   if (d.shred) return shred(d.shred);
+  if (d.sure) return shred(d.sure, true);
+  if (d.up) { click('tick'); return bench(d.up); }
+  if (d.improve) return improve(d.improve, d.of);
   if ('over' in d) return shredOver();
   if ('buy' in d) return buy();
   if ('more' in d) { delete modal.dataset.lock; close(); return buy(); }
@@ -695,17 +792,20 @@ function route(t) {
   if ('cash' in d) { delete modal.dataset.lock; modal.innerHTML = ''; duel = null; return cashOut(); }
   if (d.filt) { click('tick'); filt = d.filt; return redraw(); }
   if (d.slot) { click('tick'); save.cur = +d.slot; store(); return redraw(); }
+  if ('spot' in d) return askSpot();
+  if ('buyspot' in d) return buySpot();
   if ('auto' in d) return auto();
   if ('clear' in d) { click('fold'); decks()[save.cur] = []; store(); return redraw(); }
   if ('close' in d) { click('tick'); return close(); }
   if (d.peek) { click('flip'); return open(`<h2>${duel.r.name} holds</h2><div class="one">${card(d.peek, { tag: 'div', side: 'l' })}</div><div class="menu"><button class="btn go" data-close>Back</button></div>`); }
+  if ('begin' in d) { click('good'); begun = true; return title(); }
   if ('export' in d) return exportSave();
   if ('import' in d) return importSave();
   if ('load' in d) return loadSave();
   if ('copy' in d) { const x = $('.dump'); x.select(); return navigator.clipboard?.writeText(x.value).then(() => { t.textContent = 'Copied'; }, () => toast('Select the text and copy it.')); }
   if ('refresh' in d) return refresh(t);
   if ('quit' in d) { click('tick'); modal.innerHTML = ''; return title(); }
-  if ('reset' in d) { click('no'); if (t.dataset.sure) { const set = save.set; save = newBook({ set }); store(); modal.innerHTML = ''; return title(); } t.dataset.sure = 1; t.textContent = 'Erase cards and coins?'; }
+  if ('reset' in d) { click('no'); if (t.dataset.again) { const set = save.set; save = newBook({ set }); store(); modal.innerHTML = ''; return title(); } t.dataset.again = 1; t.textContent = 'Erase cards and coins?'; }
 }
 document.addEventListener('click', e => {
   Sound.wake();
@@ -719,7 +819,7 @@ document.addEventListener('input', e => {
   else if (id === 's-sfx') s.sfx = +e.target.value;
   else if (id === 's-speed') s.speed = +e.target.value;
   else if (id === 's-calm') s.calm = e.target.checked;
-  else if (id === 's-all') save.all = e.target.checked;
+  else if (id === 's-all') { save.all = e.target.checked; if (!decksOk(save)) save.cur = 0; }
   else return;
   apply(); store();
 });

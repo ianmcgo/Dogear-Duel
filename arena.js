@@ -140,11 +140,11 @@ export async function makeArena(canvas) {
     cam.lookAt(drift * .25, 1.02, -.35);
     R.render(scene, cam);
   }
-  let camY = 4, camZ = 10;
+  let camY = 4, camZ = 10, zoom = 1;
   function resize() {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight, asp = w / h;
     R.setSize(w, h, false);
-    cam.aspect = asp;
+    cam.aspect = asp; cam.zoom = asp < .8 ? zoom : 1;
     const need = asp > 1.5 ? 9.8 : asp > 1 ? 9.8 + (1.5 - asp) * 7 : 13.3 + (1 - asp) * 15;
     HOME = asp < .8 ? 1.5 : 1.95;
     for (const a of actors) a.g.position.x = -a.dir * HOME;
@@ -225,7 +225,7 @@ export async function makeArena(canvas) {
     },
     burst(side, color) { shake = .3; confetti(side, [color, '#fffaf0', color], 46, 1.2); const a = actors[side]; return tween(420, (u, t) => { const s = 1 + Math.sin(t * Math.PI) * .16; a.g.scale.set(a.dir * s, s, 1); }, ease.out); },
     point(side, y = 2.2) { const a = actors[side], v = new THREE.Vector3(-a.dir * HOME, y, FRONT).project(cam); return [(v.x + 1) / 2 * canvas.clientWidth, (1 - v.y) / 2 * canvas.clientHeight]; },
-    lift(v) { const from = lift; tween(420, u => { lift = from + (v - from) * u; resize(); }, ease.io); },
+    lift(v, z = 1) { const from = lift, was = zoom; tween(420, u => { lift = from + (v - from) * u; zoom = was + (z - was) * u; resize(); }, ease.io); },
     setSpeed(v) { speed = v; }, setCalm(v) { calm = v; }, wait,
     stats: () => ({ calls: R.info.render.calls, tex: R.info.memory.textures }),
     step: tick

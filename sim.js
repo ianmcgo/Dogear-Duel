@@ -90,8 +90,68 @@ const Sim = (() => {
   const UNCOMMONS = 'kiln2 mant2 mant3 ram2 angl2 blot2 blot3 snap1 stag2 stum1 owl2 spid2 cat2 bell2 cran2 crab2 snai1 wyrm2'.split(' ');
   for (const c of CARDS) c.r = RARES.includes(c.id) ? 'R' : UNCOMMONS.includes(c.id) ? 'U' : 'C';
   const RARITY = { C: 'Common', U: 'Uncommon', R: 'Rare' };
-  const ECON = { price: 10, shred: { C: 1, U: 3, R: 8 }, win: 16, step: 6, volume: 5, rare: .2, pity: 5, lossTakesRunCoins: true, packsMidRun: false };
+  const ECON = { price: 10, scrap: { C: 1, U: 2, R: 3 }, stat: 3, skill: 5, ups: 3, spot: 10, spotStep: 5, win: 16, step: 6, volume: 5, rare: .2, pity: 5, lossTakesRunCoins: true, packsMidRun: false };
   const byId = Object.fromEntries(CARDS.map(c => [c.id, c]));
+  const TOP = { p: 6, s: 6 };
+  const SKILLS = {
+    A: bite(['heal', 1]), B: bite(['foe', 'bleed', 2]), C: bite(['foe', 'slow', 1]), D: bite(['foe', 'sag', 1]),
+    E: bite(['spill', 1]), F: bite(['stagger', 1]), G: guard(['heal', 2]), H: guard(['jab', 1]),
+    I: guard(['me', 'rally', 1]), J: guard(['me', 'ward', 2]), K: show(['foe', 'open', 2]), L: show(['me', 'ward', 1]),
+    M: show(['ink', 'own', 1]), N: miss(['me', 'rally', 1])
+  };
+  const SUFFIX = { A: 'Feeding', B: 'Fraying', C: 'Slowing', D: 'Weakness', E: 'Spilling', F: 'Stagger', G: 'Mending', H: 'Thorns', I: 'Rallying', J: 'Shelter', K: 'Sight', L: 'Warding', M: 'Ink', N: 'Grit' };
+  function epithet(u) {
+    const a = [['Power', u.b], ['Speed', u.s], ['Guard', u.g.length], [SUFFIX[u.x], u.x ? 1 : 0]].filter(x => x[1]).sort((x, y) => y[1] - x[1]).map(([k, n]) => n > 1 ? `${k} ${n}` : k);
+    return 'of ' + (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0]);
+  }
+  const NO_STACK = ['slow', 'sag', 'rally', 'open'];
+  const base = id => id.split('-')[0];
+  const parts = id => {
+    const m = /^([a-z]+\d)(?:-(b*)(s*)(\d*)([A-Z]?))?$/.exec(id);
+    return m && Object.hasOwn(byId, m[1]) ? { id: m[1], b: (m[2] || '').length, s: (m[3] || '').length, g: [...(m[4] || '')].map(Number), x: m[5] || '' } : null;
+  };
+  const join = u => { const t = 'b'.repeat(u.b) + 's'.repeat(u.s) + [...u.g].sort().join('') + u.x; return t ? `${u.id}-${t}` : u.id; };
+  const total = u => u.b + u.s + u.g.length + (u.x ? 1 : 0);
+  const shape = u => [...byId[u.id].z].map((k, i) => u.g.includes(i) ? 'G' : k).join('');
+  const bites = c => c.z.includes('F') || c.fx.some(f => f.do.some(o => o[0] === 'form'));
+  function fits(c, k) {
+    const f = SKILLS[k], [op, x] = f.do[0], self = op === 'me' || op === 'foe';
+    if ((f.t === 'bite' || f.t === 'miss') && !bites(c)) return false;
+    if (f.t === 'guard' && !c.z.includes('G')) return false;
+    if (k === 'F' && c.s < 3) return false;
+    if (k === 'M' && c.ink === 'B') return false;
+    return !c.fx.some(e => e.do.some(o => o[0] === op && (self ? o[1] === x && (NO_STACK.includes(x) || e.t === f.t) : e.t === f.t || op === 'stagger')));
+  }
+  function choices(id, kind) {
+    const u = parts(id), c = byId[id];
+    if (!u || !c || total(u) >= ECON.ups) return [];
+    if (kind === 'skill') return u.x ? [] : Object.keys(SKILLS).filter(k => fits(c, k)).map(k => join({ ...u, x: k }));
+    const g = [...c.z].flatMap((k, i) => k === '.' ? [join({ ...u, g: [...u.g, i] })] : []);
+    return [bites(c) && c.p < TOP.p ? [join({ ...u, b: u.b + 1 })] : [], bites(c) && c.s < TOP.s ? [join({ ...u, s: u.s + 1 })] : [], g].filter(a => a.length);
+  }
+  function known(id) {
+    if (typeof id !== 'string') return false;
+    if (Object.hasOwn(byId, id)) return true;
+    const u = parts(id);
+    if (!u || join(u) !== id || total(u) > ECON.ups) return false;
+    const b = byId[u.id], z = shape(u);
+    if (new Set(u.g).size !== u.g.length || u.g.some(i => b.z[i] !== '.') || b.p + u.b > TOP.p || b.s + u.s > TOP.s || ((u.b || u.s) && !bites(b))) return false;
+    const c = { ...b, id, base: u.id, n: `${b.n} ${epithet(u)}`, name: b.n, of: epithet(u), p: b.p + u.b, s: b.s + u.s, z, up: { n: total(u), b: u.b, s: u.s, g: u.g, x: u.x } };
+    if (u.x) {
+      if (!Object.hasOwn(SKILLS, u.x) || !fits(c, u.x)) return false;
+      const f = SKILLS[u.x];
+      c.fx = [...b.fx, { t: f.t, added: true, do: f.do.map(o => o[1] === 'own' ? [o[0], b.ink, o[2]] : o) }];
+    }
+    byId[id] = c;
+    return true;
+  }
+  function upgrade(id, kind, rnd) {
+    if (!known(id)) return null;
+    const pick = a => a[Math.floor(rnd() * a.length)], a = choices(id, kind);
+    if (!a.length) return null;
+    const to = kind === 'skill' ? pick(a) : pick(pick(a));
+    return known(to) ? to : null;
+  }
 
   const NAMES = {
     kilnback: 'Kilnback', singemoth: 'Singemoth', strikemantis: 'Strikemantis', brazenhorn: 'Brazenhorn',
@@ -110,7 +170,8 @@ const Sim = (() => {
   const starter = rnd => take(ofRarity('C'), RULES.deck, rnd);
   const pack = rnd => [...take(ofRarity('C'), 2, rnd), ...take(ofRarity(rnd() < ECON.rare ? 'R' : 'U'), 1, rnd)];
   const purse = (i, volume) => ECON.win + ECON.step * i + ECON.volume * volume;
-  const usable = own => Object.values(own).reduce((n, x) => n + Math.min(RULES.copies, x), 0);
+  const owned = own => Object.entries(own).reduce((n, [i, x]) => { n[base(i)] = (n[base(i)] || 0) + x; return n; }, {});
+  const usable = own => Object.values(owned(own)).reduce((n, x) => n + Math.min(RULES.copies, x), 0);
 
   const RIVALS = [
     { id: 'pim', name: 'Pim', title: 'learning to read', c: 'puddlejack', scene: 'meadow', skill: .1, hp: 16,
@@ -119,19 +180,19 @@ const Sim = (() => {
     { id: 'soot', name: 'Soot Harrow', title: 'candle maker', c: 'singemoth', scene: 'kiln', skill: .3, hp: 19,
       say: 'Careful. Paper and I have a history.', win: 'Snuffed out. Fair enough.', lose: 'Went up lovely, that did.',
       deck: ['moth1', 'moth2', 'moth3', 'mant1', 'mant2', 'mant3', 'kiln1', 'kiln2', 'ram1', 'ram2', 'cran1', 'crab1', 'snai3', 'moth3', 'kiln1'] },
-    { id: 'nettle', name: 'Aunt Nettle', title: 'keeper of the hedge maze', c: 'brambleboar', scene: 'meadow', skill: .4, hp: 21,
+    { id: 'nettle', name: 'Aunt Nettle', title: 'keeper of the hedge maze', c: 'brambleboar', scene: 'meadow', skill: .45, hp: 22,
       say: 'Sit down, dear. This will only sting.', win: 'Pulled up by the roots. Good for you.', lose: 'You should have worn gloves.',
       deck: ['boar1', 'boar2', 'snap1', 'snap2', 'snap3', 'stum1', 'stum2', 'stag1', 'stag2', 'stag3', 'cran1', 'crab2', 'wyrm1', 'boar1', 'snap3'] },
-    { id: 'vesper', name: 'Vesper Lull', title: 'night watch', c: 'hushowl', scene: 'night', skill: .5, hp: 22,
+    { id: 'vesper', name: 'Vesper Lull', title: 'night watch', c: 'hushowl', scene: 'night', skill: .55, hp: 24,
       say: 'Speak quietly. The cards are listening.', win: 'Morning already?', lose: 'Good night.',
       deck: ['owl1', 'owl2', 'owl3', 'spid1', 'spid2', 'spid3', 'cat1', 'cat2', 'cat3', 'bell1', 'bell2', 'bell3', 'cran1', 'crab1', 'wyrm2'] },
-    { id: 'marl', name: 'Marl Ferry', title: 'harbour pilot', c: 'tuskberg', scene: 'harbour', skill: .55, hp: 21,
+    { id: 'marl', name: 'Marl Ferry', title: 'harbour pilot', c: 'tuskberg', scene: 'harbour', skill: .6, hp: 24,
       say: 'Tide comes in, tide goes out. You go out.', win: 'Well, that has sunk me.', lose: 'Mind the current next time.',
       deck: ['frog1', 'frog3', 'angl1', 'angl2', 'angl3', 'blot1', 'blot2', 'blot3', 'tusk1', 'tusk2', 'tusk3', 'cran2', 'snai2', 'crab2', 'moth2'] },
-    { id: 'hatch', name: 'Dr. Hatch', title: 'mender of torn books', c: 'scissorcrab', scene: 'kiln', skill: .7, hp: 27,
+    { id: 'hatch', name: 'Dr. Hatch', title: 'mender of torn books', c: 'scissorcrab', scene: 'kiln', skill: .8, hp: 31,
       say: 'Hold still. I have only lost two patients.', win: 'I will need more glue.', lose: 'Clean cut. No scar.',
       deck: ['crab1', 'crab2', 'crab3', 'cran1', 'cran2', 'cran3', 'wyrm1', 'wyrm2', 'snai2', 'snai3', 'blot2', 'stag2', 'cat3', 'crab1', 'kiln2'] },
-    { id: 'binder', name: 'The Binder', title: 'who sewed the book shut', c: 'bookwyrm', scene: 'night', skill: .85, hp: 26, boss: true,
+    { id: 'binder', name: 'The Binder', title: 'who sewed the book shut', c: 'bookwyrm', scene: 'night', skill: .9, hp: 31, boss: true,
       say: 'Every story in here ends the same way.', win: 'Then turn the page.', lose: 'The end.',
       deck: ['wyrm1', 'wyrm2', 'wyrm3', 'cran3', 'crab3', 'moth1', 'ram3', 'owl3', 'blot3', 'stum2', 'cat3', 'mant3', 'wyrm1', 'cran1', 'tusk2'] }
   ];
@@ -358,12 +419,12 @@ const Sim = (() => {
     let guess;
     if (foe.st.open) guess = foe.hand.slice();
     if (!guess) {
-      const gone = id => foe.used.filter(x => x === id).length >= RULES.copies;
+      const gone = id => foe.used.filter(x => base(x) === id).length >= RULES.copies;
       const inks = {};
       for (const id of foe.hand) inks[byId[id].ink] = (inks[byId[id].ink] || 0) + 1;
       guess = [foe.hand[0], foe.hand[0], foe.hand[0]];
       for (const k in inks) {
-        const pool = CARDS.filter(c => c.ink === k && !gone(c.id) && c.id !== foe.hand[0]);
+        const pool = CARDS.filter(c => c.ink === k && !gone(c.id) && c.id !== base(foe.hand[0]));
         const want = Math.min(pool.length, (inks[k] - (byId[foe.hand[0]].ink === k ? 1 : 0)) * 3);
         for (let n = 0; n < want; n++) guess.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0].id);
       }
@@ -392,7 +453,7 @@ const Sim = (() => {
       if (!Number.isFinite(p.hp) || p.hp < 0 || p.hp > p.max) bad.push('hp ' + p.hp);
       if (p.ink.length > RULES.ink) bad.push('ink overflow');
       const all = [...p.deck, ...p.hand, ...p.used, ...p.torn];
-      if (all.length !== RULES.deck || all.some(x => all.filter(y => y === x).length > RULES.copies)) bad.push('cards lost ' + all.length);
+      if (all.length !== RULES.deck || all.some(x => all.filter(y => base(y) === base(x)).length > RULES.copies)) bad.push('cards lost ' + all.length);
       if (!s.over && p.hand.length !== Math.min(RULES.hand, RULES.deck - p.torn.length)) bad.push('hand ' + p.hand.length);
       for (const k in p.st) if (!STATUS[k] || !(p.st[k] > 0)) bad.push('status ' + k);
     }
@@ -431,10 +492,10 @@ const Sim = (() => {
     return c.fx.map(f => {
       let lead = LEAD[f.t] + (f.if ? COND[f.if] : '');
       const body = f.do.map(o => opText(o, f.t)).join(', then ');
-      return { t: f.t, lead, cost: f.cost ? Object.entries(f.cost).flatMap(([k, n]) => Array(n).fill(k)) : null, body: body[0].toUpperCase() + body.slice(1) + '.' };
+      return { t: f.t, added: !!f.added, lead, cost: f.cost ? Object.entries(f.cost).flatMap(([k, n]) => Array(n).fill(k)) : null, body: body[0].toUpperCase() + body.slice(1) + '.' };
     });
   }
 
-  return { INKS, RULES, STATUS, CARDS, byId, NAMES, RARITY, ECON, starter, pack, purse, usable, rivalDeck, RIVALS, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
+  return { INKS, RULES, STATUS, CARDS, byId, NAMES, RARITY, ECON, starter, pack, purse, base, owned, usable, known, choices, upgrade, rivalDeck, RIVALS, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
