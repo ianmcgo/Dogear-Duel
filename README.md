@@ -37,6 +37,7 @@ Then open http://localhost:8123/
 |---|---|
 | `index.html`, `style.css` | Page and styling |
 | `sim.js` | Rules, cards, rivals and the computer opponent. No browser code, so it also runs in Node |
+| `flavor.js` | One line of flavor text per card and a short story per rival |
 | `game.js` | Screens, saving and input |
 | `arena.js` | The 3D pop-up book |
 | `art.js` | Paper creatures and scenery, drawn as SVG |
@@ -61,6 +62,10 @@ Raise `VERSION` in `game.js` and the number in `version.json` together, and add 
 `save.dex` lists every base card ever owned and only grows. The Collection screen shows owned cards only; the Dex screen shows found cards and the percent of all cards found. It has a second page for shiny cards with its own percent. Both screens sort by `save.set.sort`: `ink`, `name` or `rare`.
 
 Tapping a card on either screen, or a card the rival shows in a duel, opens `look()`. It rebuilds the monster from the same three paper layers the 3D book uses, animated in CSS. Border colors mark rarity: blue for uncommon, gold for rare. Shiny cards keep the rainbow edge with the rarity color inside it.
+
+## Rival Dex
+
+`save.met` holds the rivals already dueled as `id: [wins, losses]`. The Rival Dex in Collection shows only those, with the percent of all rivals. A draw counts as met.
 
 ## Shiny cards
 

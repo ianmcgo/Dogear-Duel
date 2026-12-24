@@ -3,12 +3,13 @@ import { makeArena } from './arena.js';
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), modal = $('#modal'), fly = $('#fly');
 const { byId, base, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY, LEVELS } = Sim;
-const VERSION = 18;
+const VERSION = 19;
 const LINKS = [
   { name: 'Website', url: 'https://ianmcgo.github.io/website/' },
   { name: 'Patreon', url: 'https://www.patreon.com/cw/ianmcg' }
 ];
 const NEWS = [
+  { v: 19, date: 'December 24, 2026', did: ['Every card has its own line of flavor text. Tap a card to zoom in and read it.', 'New Rival Dex inside Collection. It keeps every rival you have dueled, with their story and your wins and losses.', 'Card Dex and Rival Dex now sit side by side at the top of Collection.'] },
   { v: 18, date: 'December 24, 2026', did: ['Three new dungeons and nine new rivals, so there are ten levels now. The final bosses wait in the tenth.', 'You and the rival now always have the same HP: 24 each in the first dungeon, and 5 more each in every harder one.', 'New dungeons only unlock by clearing the one before in a full run. The last one can only be played in a full run.', 'The practice option with every card and rival is gone.'] },
   { v: 17, date: 'December 24, 2026', did: ['Settings fits on a phone screen. Audio and Updates are folded, so tap one to open it.'] },
   { v: 16, date: 'December 24, 2026', did: ['New Fullscreen switch in Settings. Leave it on, and the game goes fullscreen again when you tap Start.', 'The vending machine stays the same size whichever pack or element you pick.'] },
@@ -34,7 +35,7 @@ const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e
 const old = read('dogear.v1');
 const newBook = (keep = {}) => {
   const d = Sim.starter(rnd);
-  return { v: 2, own: Object.fromEntries(d.map(i => [i, 1])), bank: 0, scraps: 0, run: 0, won: 0, home: [], levels: LEVELS, route: Sim.route(rnd), live: false, stage: 0, mode: 'run', dun: null, beat: 0, vol: 0, best: 0, free: 0, runs: 0, clears: 0, wins: 0, losses: 0, packs: 0, decks: [d], box: 0, hold: [], dex: d.slice(), shiny: [], cur: 0, fresh: [], seen: false, duel: null, ...keep };
+  return { v: 2, own: Object.fromEntries(d.map(i => [i, 1])), bank: 0, scraps: 0, run: 0, won: 0, home: [], levels: LEVELS, route: Sim.route(rnd), live: false, stage: 0, mode: 'run', dun: null, beat: 0, vol: 0, best: 0, free: 0, runs: 0, clears: 0, wins: 0, losses: 0, packs: 0, decks: [d], box: 0, hold: [], dex: d.slice(), shiny: [], met: {}, cur: 0, fresh: [], seen: false, duel: null, ...keep };
 };
 let save = newBook({ set: { music: 55, sfx: 80, speed: 1, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, ...old?.set } });
 const kept = read(KEY);
@@ -121,7 +122,13 @@ function setRoute(b, x) {
   b.route = Array.isArray(x.route) ? fresh.map((id, i) => rivalOf(x.route[i])?.lv === i ? x.route[i] : id) : fresh;
   if (b.live && b.duel && rivalOf(b.duel.r).lv === b.stage) b.route[b.stage] = b.duel.r;
 }
-if (kept?.v === 2) setRoute(save, kept);
+if (kept?.v === 2) { setRoute(save, kept); save.met = goodMet(kept); }
+function goodMet(x) {
+  const m = {}, n = k => Number.isInteger(k) && k >= 0 && k < 1e6 ? k : 0;
+  if (x.met && typeof x.met === 'object') { for (const r of RIVALS) { const a = Object.hasOwn(x.met, r.id) && x.met[r.id]; if (Array.isArray(a)) m[r.id] = [n(a[0]), n(a[1])]; } }
+  else if (x.live && x.mode !== 'solo' && Array.isArray(x.route)) x.route.slice(0, x.stage).forEach(id => { if (rivalOf(id)) m[id] = [1, 0]; });
+  return m;
+}
 
 let arena, screen = '', duel = null;
 
@@ -445,7 +452,8 @@ function builder() {
   const y = $('.page')?.scrollTop || 0, kinds = Object.keys(Sim.owned(save.own)).length;
   const cnt = k => d.filter(i => byId[i].ink === k).length;
   const rows = Sim.CARDS.slice().sort((x, y) => rung.indexOf(x.ink) - rung.indexOf(y.ink)).flatMap(c => [...new Set(d.filter(i => base(i) === c.id))]).map(i => byId[i]);
-  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Collection</h2>${scrapTag()}<button class="btn" data-go="dex">Card Dex</button>${between() ? '<button class="btn go" data-go="rivals">Done</button>' : '<button class="btn" data-go="title">Main menu</button>'}</div>
+  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Collection</h2>${scrapTag()}${between() ? '<button class="btn go" data-go="rivals">Done</button>' : '<button class="btn" data-go="title">Main menu</button>'}</div>
+<div class="tabs2 dexes"><button class="chip" data-go="dex">Card Dex<small>${share('dex')}%</small></button><button class="chip" data-go="foes">Rival Dex<small>${faced()}%</small></button></div>
 <div class="build"><div>${sorter(drop('filt', 'Show', filt, [['all', 'All'], ['in', holding() ? 'In reserve' : 'In deck'], ['dup', 'Duplicates'], ['up', 'Upgraded'], ['shiny', 'Shiny']]))}
 ${list.length ? '' : `<p class="note">${elem !== 'all' || rare !== 'all' ? 'No cards match. Try another element or rarity.' : filt === 'shiny' ? 'No shiny cards yet. They turn up in booster packs.' : filt === 'up' ? 'No upgrades yet. Shred duplicates for scraps, then upgrade a card.' : filt === 'dup' ? 'No duplicates yet. Booster packs can hold cards you already own.' : 'No cards here yet.'}</p>`}
 <div class="grid">${list.map(entry).join('')}</div></div>
@@ -504,11 +512,33 @@ ${got.length ? '' : elem !== 'all' || rare !== 'all' ? `<p class="note">No ${glo
 <div class="grid">${got.map(c => { const id = glossy ? Sim.gloss(c.id) : c.id; return `<div class="own">${card(id, { attr: `data-look="${id}" id="g-${id}"` })}</div>`; }).join('')}</div></div></main>`);
   $('.page').scrollTop = y;
 }
+const faced = () => Math.floor(Object.keys(save.met).length / RIVALS.length * 100);
+const score = r => { const [w, l] = save.met[r.id]; return w + l ? `Won ${w}, lost ${l}` : 'No winner yet'; };
+function foes() {
+  screen = 'foes'; parade++;
+  const got = RIVALS.filter(r => save.met[r.id]), y = $('.page')?.scrollTop || 0;
+  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Rival Dex</h2><span class="purses"><span class="purse pct panel"><b>${faced()}%</b><small>found</small></span></span><button class="btn" data-go="deck">Collection</button></div>
+<p class="note">${got.length ? `You have dueled ${got.length} of ${RIVALS.length} rivals. Tap one to read about them.` : 'No rivals yet. Duel one and they show up here, win or lose.'}</p>
+<div class="rivals">${got.map(r => `<button class="rv panel" data-rival="${r.id}" id="r-${r.id}">${face1(r)}<div class="bd"><h3>${r.name}</h3><p>Level ${r.lv + 1} ${elems(r)}</p><p>${r.title[0].toUpperCase() + r.title.slice(1)}</p><p class="pay">${score(r)}</p></div></button>`).join('')}</div></div></main>`);
+  $('.page').scrollTop = y;
+}
+function meet(id) {
+  const r = rivalOf(id), S = Art.SCENES[r.scene];
+  if (!save.met[id]) return click('no');
+  click('flip');
+  open(`<div class="bio"><h2>${r.name}</h2><p class="who2">Level ${r.lv + 1}, ${r.title} ${elems(r)}</p><div class="stand" style="--sky:${S.sky};--g:${S.page}"><img alt="" data-art="${portrait(r.c)}"></div><p class="fl">${Flavor.RIVALS[id]}</p><p><b>${score(r)}</b></p><div class="menu"><button class="btn go" data-close>Back</button></div></div>`);
+  return stand($('.stand', modal), r.c, Art.variant(portrait(r.c)));
+}
 async function look(id, side = 'r', head = '') {
   const c = byId[id];
   click('flip');
   open(`<h2>${head ? head : side === 'l' && duel ? `${duel.r.name} holds` : RARITY[c.r] + (c.shiny ? ', shiny' : '')}</h2><div class="one look">${card(id, { tag: 'div', side })}</div><p class="vs">${versus(c.ink)}</p><div class="menu"><button class="btn go" data-close>Back</button></div>`);
-  const pic = $('.look .pic', modal), parts = await Art.cutout(c.c, Art.variant(id), 512);
+  const flavor = Flavor.CARDS[base(id)];
+  if (flavor) $('.look .tx', modal).insertAdjacentHTML('beforeend', `<p class="fl">${flavor}</p>`);
+  return stand($('.look .pic', modal), c.c, Art.variant(id));
+}
+async function stand(pic, c, v) {
+  const parts = await Art.cutout(c, v, 512);
   if (!pic.isConnected) return;
   const pup = document.createElement('div'), lean = document.createElement('div');
   pup.className = 'pup'; lean.className = 'lean'; pup.append(lean);
@@ -778,6 +808,7 @@ function how() {
 <p><b>Shiny cards.</b> 1 pack in 4 has one shiny card, 1 in 10 has two, and 1 in 100 is a God Pack with three. A shiny has the same stats as any other copy, but rolls 1 extra die when a clash ties. If it is shredded, the shiny is gone too.</p>
 <p>You start the first dungeon's duels with ${RULES.hp} HP. Each harder dungeon gives both you and the rival ${RULES.tough} more. From round ${RULES.tearFrom} the pages tear and both sides lose HP, so nobody can stall.</p>
 <div class="menu"><button class="btn go" data-close>Got it</button></div>`);
+  modal.dataset.back = 1;
 }
 const page = document.documentElement;
 const wide = () => document.fullscreenElement || document.webkitFullscreenElement;
@@ -850,7 +881,7 @@ function readSave(j) {
   n.live = x.live === true; n.seen = x.seen === true;
   n.fresh = ids(x.fresh, 24) ? [...x.fresh] : [];
   n.decks = Array.isArray(x.decks) && x.decks.length ? x.decks.slice(0, 20).map(d => ids(d, MOST) ? [...d] : []) : [[]]; n.home = ids(x.home, RULES.deck) ? [...x.home] : []; payUp(n); n.duel = n.live ? goodDuel(x.duel) : null;
-  found(n, plainIds(x.dex), plainIds(x.shiny)); n.box = num(x.box, 0, BOXMAX); n.hold = ids(x.hold, n.box) ? [...x.hold] : []; oneDeck(n, x); n.decks.length = 1; if (n.duel) n.duel.d = 0; setRoute(n, x);
+  found(n, plainIds(x.dex), plainIds(x.shiny)); n.box = num(x.box, 0, BOXMAX); n.hold = ids(x.hold, n.box) ? [...x.hold] : []; oneDeck(n, x); n.decks.length = 1; if (n.duel) n.duel.d = 0; setRoute(n, x); n.met = goodMet(x);
   n.mode = x.mode === 'solo' ? 'solo' : 'run'; n.beat = num(x.beat, 0, LEVELS, n.live ? n.stage : 0); n.dun = n.live ? goodDun(x.dun, n.stage) : null;
   const s = x.set || {}, vol = (v, or) => num(v, 0, 100, or);
   n.set = { music: vol(s.music, save.set.music), sfx: vol(s.sfx, save.set.sfx), speed: [.75, 1, 1.6, 2.6].includes(+s.speed) ? +s.speed : 1, calm: s.calm === true, ...(save.set.full ? { full: true } : {}), ...(Object.hasOwn(SORTS, s.sort) ? { sort: s.sort } : {}) };
@@ -1198,6 +1229,8 @@ function shredder(el) {
 let gain = 0, ended = null;
 function settle(r, over) {
   gain = 0; ended = null;
+  const tally = save.met[r.id] ||= [0, 0];
+  if (over !== 'draw') tally[over === 'a' ? 0 : 1]++;
   if (over === 'a') {
     const mid = save.dun?.now?.k === 'f', alone = solo();
     gain = Sim.reward(save.stage, volume(), save.mode, mid);
@@ -1237,7 +1270,7 @@ ${out ? `<p>${over === 'a' ? `${r.name} ran out of cards.` : 'You ran out of car
   $('.dlg', modal).style.maxWidth = '760px';
 }
 
-const GO = { dex, title, rivals: onward, shop, refill, deck: () => { Sound.play('title'); builder(); }, how: () => how(), set: settings, resume: () => { const d = save.duel; d ? begin(rivalOf(d.r), d.s) : onward(); } };
+const GO = { dex, foes, title, rivals: onward, shop, refill, deck: () => { Sound.play('title'); builder(); }, how: () => how(), set: settings, resume: () => { const d = save.duel; d ? begin(rivalOf(d.r), d.s) : onward(); } };
 function route(t) {
   const d = t.dataset;
   if (d.go) { click('tick'); if (!['set', 'how'].includes(d.go)) { delete modal.dataset.lock; modal.innerHTML = ''; if (d.go !== 'resume') duel = null; } return GO[d.go](); }
@@ -1255,6 +1288,7 @@ function route(t) {
   if (d.cut) return cut(d.cut);
   if (d.peek) return look(d.peek, 'l');
   if (d.look) return look(d.look);
+  if (d.rival) return meet(d.rival);
   if (d.dex) { click('tick'); dexTab = d.dex; $('.page').scrollTop = 0; return redraw(); }
   if (d.shred) return shred(d.shred);
   if (d.sure) return shred(d.sure, true);
