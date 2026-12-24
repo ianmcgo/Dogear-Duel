@@ -128,6 +128,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid 
 .gem{width:1.25em;height:1.25em;overflow:visible;flex:none;vertical-align:-.25em}
 .foot2{display:grid;gap:16px;justify-items:center}
 
+.tick{font-style:normal;font-size:.75em;background:var(--red);color:#fff;border-radius:4px 8px;padding:5px 8px 2px;margin-left:9px}
+.links{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.links a{font:800 16px/1 var(--disp);color:var(--ink);text-decoration:none;min-height:44px;display:inline-flex;align-items:center;padding:4px 16px 0}.links a:hover{color:var(--red)}.links a:focus-visible{outline:4px solid var(--gold);outline-offset:3px}
+.fresh{white-space:nowrap;position:fixed;left:50%;top:10px;translate:-50% 0;z-index:30}
+.dump{width:100%;height:180px;font:13px/1.4 monospace;user-select:text;border:2px solid var(--line);border-radius:6px;padding:8px}
 .purses{display:inline-flex;gap:8px;flex-wrap:wrap}.purse small{font:700 14px/1 Nunito;color:var(--soft)}.purse.risk{background:var(--red);color:#fff}.purse.risk small{color:#fff}
 .rv.next{box-shadow:0 0 0 5px var(--gold),0 18px 40px rgba(30,15,35,.35)}.rv .dn.up{background:var(--gold);color:var(--ink)}
 .who .left{margin-left:auto;font:800 17px/1 var(--disp);color:var(--steel);display:inline-flex;gap:4px;align-items:center;position:relative}.left svg{width:14px;height:17px;margin-top:-4px}.left.few{color:var(--red)}

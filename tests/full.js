@@ -16,5 +16,5 @@ while(Date.now()-t0<+sec*1000){
   if(shots<1){const g=await p.waitForSelector('.shr',{timeout:14000}).catch(()=>0);if(g){shots++;for(let i=0;i<4;i++){await p.waitForTimeout(150);await s('shred'+i)}}await p.evaluate(()=>__qa.arena.setSpeed(12))}
  }
  await p.waitForTimeout(60)}
-await p.waitForTimeout(1500);await s('res');const v=await S();
+await p.waitForTimeout(1500);await s('res');const v=await S();if(won)A(!await p.$('.dlg [data-go=shop]'));
 console.log(tag,won?'finished':'NOT FINISHED','rounds',rounds,'cards',n(before.own),'->',n(v.own),'stage',v.stage,'run',v.run,'bank',v.bank,'free',v.free,'live',v.live,'duel',v.duel);await b.close()})().catch(e=>{console.log('FAIL',e.message);process.exit(1)})

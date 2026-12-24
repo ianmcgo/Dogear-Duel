@@ -10,4 +10,4 @@ for(const x of log){if(x.k==='strike')took[1-x.who]+=x.dmg;if(x.k==='hurt'&&['se
 if(took[0]===took[1]){A(!e);ties++}else{A.equal(e.who,took[0]>took[1]?0:1);torn++}
 s.p.forEach((p,i)=>A.equal(p.torn.length-n[i],e&&e.who===i?1:0));A.deepEqual(S.invariants(s),[])}}console.log('clashes: shredded',torn,'even',ties)}
 {const s=S.create({seed:1,a:S.starter(rnd),b:S.starter(rnd)});s.p[0].hand=['owl1'];s.p[0].deck=[];s.p[0].used=[];s.p[1].hand=['tusk1','tusk1','tusk1','tusk1'];s.p[0].hp=24;s.p[0].hand=['moth2'];S.step(s,[{id:'moth2'},{id:'tusk1'}]);if(s.p[0].torn.length){A.equal(s.over,'b');A.equal(s.why,'cards');A(s.p[0].hp>0);console.log('out of cards loses at',s.p[0].hp,'HP')}else throw Error('expected a shredded card')}
-console.log('unit ok');
+A.equal(require('../version.json').version,+require('fs').readFileSync(__dirname+'/../game.js','utf8').match(/const VERSION = (\d+)/)[1]);console.log('unit ok');

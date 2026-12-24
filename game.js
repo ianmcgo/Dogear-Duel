@@ -3,6 +3,11 @@ import { makeArena } from './arena.js';
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), modal = $('#modal'), fly = $('#fly');
 const { byId, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY } = Sim;
+const VERSION = 3;
+const LINKS = [
+  { name: 'Website', url: 'https://ianmcgo.github.io/website/' },
+  { name: 'Patreon', url: 'https://www.patreon.com/cw/ianmcg' }
+];
 const KEY = 'dogear.v2';
 const rnd = Math.random;
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
@@ -24,10 +29,9 @@ tidy();
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
 store();
 
-const funds = () => save.run + save.bank;
-const spend = n => { const c = Math.min(save.run, n); save.run -= c; save.bank -= n - c; };
 const legal = () => Sim.usable(save.own);
-const reach = () => legal() + 3 * (save.free + Math.floor((funds() + overPay()) / ECON.price));
+const reach = () => legal() + 3 * (save.free + Math.floor((save.bank + overPay()) / ECON.price));
+const canShop = () => ECON.packsMidRun || !save.live;
 const between = () => !save.all && save.live && !save.duel;
 const canCash = () => between() && save.stage > 0;
 function endRun(why) {
@@ -40,7 +44,7 @@ function endRun(why) {
   return e;
 }
 function checkRun() {
-  if (save.all || save.duel || reach() >= RULES.deck) return null;
+  if (save.all || save.duel || (canShop() ? reach() : legal()) >= RULES.deck) return null;
   if (save.live) return endRun('short');
   while (reach() < RULES.deck) save.free++;
   store();
@@ -75,7 +79,8 @@ const gem = k => `<svg class="gem" viewBox="0 0 24 24" aria-hidden="true"><g str
 const COIN = '<svg class="coin" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17.500" r="14" fill="#a86a08"/><circle cx="16" cy="15" r="14" fill="#f2b632"/><circle cx="16" cy="15" r="10.500" fill="none" stroke="#c98612" stroke-width="2"/><path d="M11 9 H18 L22 13 V21 H11Z" fill="#fffaf0"/><path d="M18 9 V13 H22Z" fill="#a86a08"/></svg>';
 const coins = n => `<b class="amt">${COIN}${n}</b>`;
 const purseTag = () => save.all ? '<span class="purses"><span class="purse panel">Practice</span></span>' : `<span class="purses">${save.live ? `<span class="purse risk panel" aria-label="${save.run} coins from this run">${COIN}<b>${save.run}</b><small>this run</small></span>` : ''}<span class="purse panel" aria-label="${save.bank} coins banked">${COIN}<b>${save.bank}</b><small>banked</small></span></span>`;
-const repurse = () => { const e = $('.purses'); if (e) e.outerHTML = purseTag(); };
+const bankTag = () => save.all && screen === 'deck' ? purseTag() : `<span class="purses"><span class="purse panel" aria-label="${save.bank} coins banked">${COIN}<b>${save.bank}</b><small>banked</small></span></span>`;
+const repurse = () => { const e = $('.purses'); if (e) e.outerHTML = bankTag(); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function card(id, { side = 'r', tag = 'button', cls = '', attr = '' } = {}) {
   const c = byId[id];
@@ -101,13 +106,14 @@ function apply() {
   arena.setCalm(!!save.set.calm); arena.setSpeed(+save.set.speed);
 }
 
+const links = () => { const l = LINKS.filter(x => /^https:\/\//.test(x.url)); return l.length ? `<nav class="links" aria-label="Links">${l.map(x => `<a class="panel" href="${encodeURI(x.url)}" target="_blank" rel="noopener">${x.name}</a>`).join('')}</nav>` : ''; };
 let parade = 0;
 function title() {
   screen = 'title'; duel = null; parade++;
   Sound.play('title');
   const word = 'Dogear Duel';
   html(app, `<main class="title"><h1 class="logo" aria-label="${word}">${[...word].map((c, i) => c === ' ' ? '<i></i>' : `<span aria-hidden="true" style="--r:${[-5, 3, -2, 5, -4, 3, 0, -4, 4, -3, 5][i]}deg;--y:${[2, -3, 3, 0, -2, 3, 0, -2, 3, -3, 1][i]}%;--d:${.06 * i}s">${c}</span>`).join('')}</h1>
-<div class="foot2">${purseTag()}<nav class="menu"><button class="btn go" data-go="${save[slot()] ? 'resume' : 'rivals'}">${save[slot()] ? 'Resume duel' : save.live ? 'Continue run' : 'New run'}</button><button class="btn" data-go="shop">Vending machine</button><button class="btn" data-go="deck">Cards and deck</button><button class="btn" data-go="how">How to play</button><button class="btn" data-go="set">Settings</button></nav></div></main>`);
+<div class="foot2">${purseTag()}<nav class="menu"><button class="btn go" data-go="${save[slot()] ? 'resume' : 'rivals'}">${save[slot()] ? 'Resume duel' : save.live ? 'Continue run' : 'New run'}</button><button class="btn" data-go="shop">Vending machine${save.free ? `<i class="tick">${save.free} free</i>` : ''}</button><button class="btn" data-go="deck">Cards and deck</button><button class="btn" data-go="how">How to play</button><button class="btn" data-go="set">Settings</button></nav>${links()}</div></main>`);
   arena.lift(.02); arena.scene('meadow');
   const me = parade;
   (async () => {
@@ -128,8 +134,8 @@ function rivals() {
   screen = 'rivals'; parade++;
   Sound.play('title');
   const d = deck().length;
-  html(app, `<main class="page"><div class="wrap"><div class="hd"><h2>${save.all ? 'Practice' : save.vol ? `Volume ${save.vol + 1}` : 'The climb'}</h2>${purseTag()}${canCash() ? '<button class="btn" data-cash>Cash out</button>' : ''}<button class="btn" data-go="shop">Vending machine</button><button class="btn" data-go="deck">Edit deck</button><button class="btn" data-go="title">Back</button></div>
-<p class="note">${save.all ? 'Every card and rival is open. Nothing here is won or lost.' : `${d < RULES.deck ? `Your deck has ${d} of ${RULES.deck} cards. Fill it before the next duel. ` : ''}${save.live ? `Lose a duel and the run ends, and the coins from this run are gone.${canCash() ? ' Cash out to bank them.' : ''}` : 'Beat all seven in one run.'}${save.vol ? ` Rivals have ${save.vol * 4} more HP and rarer cards, and pay more.` : ''}`}</p>
+  html(app, `<main class="page"><div class="wrap"><div class="hd"><h2>${save.all ? 'Practice' : save.vol ? `Volume ${save.vol + 1}` : 'The climb'}</h2>${purseTag()}${canCash() ? '<button class="btn" data-cash>Cash out</button>' : ''}<button class="btn" data-go="deck">Edit deck</button><button class="btn" data-go="title">Main menu</button></div>
+<p class="note">${save.all ? 'Every card and rival is open. Nothing here is won or lost.' : `${d < RULES.deck ? `Your deck has ${d} of ${RULES.deck} cards. ${legal() < RULES.deck ? 'Open packs in the vending machine on the main menu.' : 'Fill it before the next duel.'} ` : ''}${save.live ? `Lose a duel and the run ends, and the coins from this run are gone.${canCash() ? ' Cash out to bank them.' : ''}` : 'Beat all seven in one run.'}${save.vol ? ` Rivals have ${save.vol * 4} more HP and rarer cards, and pay more.` : ''}`}</p>
 <div class="rivals">${RIVALS.map((r, i) => {
     const on = save.all || i === save.stage, met = save.all || i <= Math.max(save.best, save.stage), S = Art.SCENES[r.scene], done = !save.all && i < save.stage;
     return `<button class="rv panel ${on && !save.all ? 'next' : ''} ${met ? '' : 'dark'}" data-duel="${r.id}" ${on ? '' : 'disabled'}><div class="sc" style="background:${S.sky};--g:${S.page}"><img alt="" data-art="${portrait(r.c)}"></div><div class="bd"><h3>${met ? r.name : 'Not met yet'}</h3><p>${met ? `${r.title}, ${r.hp + save.vol * 4} HP` : `Rival ${i + 1} of ${RIVALS.length}`}</p>${done || save.all ? '' : `<p class="pay">Pays ${coins(Sim.purse(i, save.vol))}</p>`}</div>${done ? '<span class="dn">Beaten</span>' : on && !save.all ? `<span class="dn up">${save.duel ? 'Resume' : 'Up next'}</span>` : ''}</button>`;
@@ -142,13 +148,13 @@ function endText(e) {
   const beat = e.at ? `You beat ${plural(e.at, 'rival')}. ` : '';
   const t = {
     lost: `${beat}${e.gone ? `The ${plural(e.gone, 'coin')} from this run ${e.gone === 1 ? 'is' : 'are'} gone.` : 'No coins from this run were at stake.'}`,
-    short: `${beat}You have ${plural(e.left, 'usable card')} left and not enough coins to get back to ${RULES.deck}. ${e.coins ? `You keep all ${plural(e.coins, 'coin')} from this run.` : ''}`,
+    short: `${beat}You have ${plural(e.left, 'usable card')} left, and a deck needs ${RULES.deck}. ${e.coins ? `You keep all ${plural(e.coins, 'coin')} from this run.` : ''}`,
     cash: `${beat}${plural(e.coins, 'coin')} went into your bank.`,
     clear: `You beat all seven rivals and banked ${plural(e.coins, 'coin')}. The next run is volume ${save.vol + 1}, with tougher rivals that pay more.`
   }[e.why];
-  return `<p>${t}</p>${e.pity ? `<p>You can't fill a ${RULES.deck}-card deck, so the vending machine owes you <b>${e.pity} free packs</b>.</p>` : `<p>Your ${plural(e.left, 'usable card')} carry over to the next run.</p>`}`;
+  return `<p>${t}</p>${e.pity ? `<p>You can't fill a ${RULES.deck}-card deck, so you get <b>${e.pity} free packs</b>. They are in the vending machine on the main menu.</p>` : `<p>Your ${plural(e.left, 'usable card')} carry over to the next run.</p>`}`;
 }
-const endMenu = e => `<div class="menu">${save.free ? '<button class="btn go" data-go="shop">Open free packs</button>' : '<button class="btn go" data-go="rivals">New run</button>'}<button class="btn" data-go="deck">Edit deck</button>${save.free ? '' : '<button class="btn" data-go="shop">Vending machine</button>'}</div>`;
+const endMenu = () => `<div class="menu">${save.free ? '<button class="btn go" data-go="title">Main menu</button>' : '<button class="btn go" data-go="rivals">New run</button><button class="btn" data-go="deck">Edit deck</button><button class="btn" data-go="title">Main menu</button>'}</div>`;
 function runOver(e) {
   modal.dataset.lock = 1;
   open(`<div class="res" style="margin:auto"><h2>${{ cash: 'Cashed out', clear: 'The book is open' }[e.why] || 'Run over'}</h2>${endText(e)}${endMenu(e)}</div>`);
@@ -174,7 +180,7 @@ function builder() {
   const y = $('.page')?.scrollTop || 0, found = Object.keys(save.own).length;
   const cnt = k => d.filter(i => byId[i].ink === k).length;
   const rows = Sim.CARDS.filter(c => d.includes(c.id));
-  html(app, `<main class="page"><div class="wrap"><div class="hd"><h2>Cards and deck</h2>${purseTag()}<button class="btn go" data-go="rivals">To the duel</button>${canCash() ? '<button class="btn" data-cash>Cash out</button>' : ''}<button class="btn" data-go="shop">Vending machine</button><button class="btn" data-go="title">Back</button></div>
+  html(app, `<main class="page"><div class="wrap"><div class="hd"><h2>Cards and deck</h2>${bankTag()}${between() ? '<button class="btn go" data-go="rivals">Done</button>' : '<button class="btn" data-go="title">Main menu</button>'}</div>
 <div class="build"><div><div class="filt" role="group" aria-label="Filter cards">${[['all', 'All'], ['in', 'In deck'], ['dup', 'Duplicates'], ...Object.keys(INKS).map(k => [k, Art.ink(k, 18) + INKS[k].name])].map(([k, t]) => `<button class="chip" id="f-${k}" data-filt="${k}" aria-pressed="${filt === k}">${t}</button>`).join('')}</div>
 ${list.length ? '' : `<p class="note">${filt === 'dup' ? 'No duplicates yet. Booster packs can hold cards you already own.' : 'No cards here yet.'}</p>`}
 <div class="grid">${list.map(c => has(c.id) ? entry(c) : `<div class="own hid" title="Not found yet. Look in booster packs.">${back(c.ink)}<div class="ct"><span>Not found<small>${gem(c.r)} ${RARITY[c.r]}</small></span></div></div>`).join('')}</div></div>
@@ -244,21 +250,21 @@ function shop() {
   const e = checkRun();
   screen = 'shop'; parade++;
   Sound.play('title');
-  const ok = save.free > 0 || funds() >= ECON.price, short = ECON.price - funds(), need = RULES.deck - legal();
-  html(app, `<main class="page"><div class="wrap shopw"><div class="hd"><h2>Vending machine</h2>${purseTag()}<button class="btn" data-go="deck">Cards and deck</button><button class="btn" data-go="rivals">Rivals</button><button class="btn" data-go="title">Back</button></div>
+  const shut = !canShop(), ok = !shut && (save.free > 0 || save.bank >= ECON.price), short = ECON.price - save.bank, need = RULES.deck - legal();
+  html(app, `<main class="page"><div class="wrap shopw"><div class="hd"><h2>Vending machine</h2>${bankTag()}<button class="btn" data-go="title">Main menu</button></div>
 <div class="shop">${machine()}<div class="offer panel"><h3>Booster pack</h3><p>Three cards. You can pull cards you already own.</p>
 <ul><li>${gem('C')}<span>Two commons</span></li><li>${gem('U')}<span>Then an uncommon, 4 packs in 5</span></li><li>${gem('R')}<span>Or a rare, 1 pack in 5</span></li></ul>
 <button class="btn go buy" data-buy id="buy" ${ok ? '' : 'disabled'}>${save.free ? `Free pack, ${save.free} left` : `Buy a pack ${coins(ECON.price)}`}</button>
-<p class="hint">${need > 0 ? `<b>You need ${plural(need, 'more card')} to fill a deck.</b> ` : ''}${save.free ? '' : ok ? `You can afford ${plural(Math.floor(funds() / ECON.price), 'pack')}.${save.live ? ' Coins from this run are spent first.' : ''}` : `You need ${plural(short, 'more coin')}. Win duels or shred duplicates.`}</p>${overBtn()}</div></div></div></main>`);
+<p class="hint">${shut ? 'Closed during a run. Finish the run or cash out, then spend your banked coins here.' : `${need > 0 ? `<b>You need ${plural(need, 'more card')} to fill a deck.</b> ` : ''}${save.free ? '' : ok ? `You can afford ${plural(Math.floor(save.bank / ECON.price), 'pack')}.` : `You need ${plural(short, 'more coin')}. Win duels or shred duplicates.`}`}</p>${overBtn()}</div></div></div></main>`);
   if (e) runOver(e);
 }
 async function buy() {
-  if (vending) return;
+  if (vending || !canShop()) return;
   const free = save.free > 0;
-  if (!free && funds() < ECON.price) return click('no');
+  if (!free && save.bank < ECON.price) return click('no');
   vending = true;
   const ink = inks4[(21 + save.packs) % 4], ids = Sim.pack(rnd), pulls = [];
-  if (free) save.free--; else spend(ECON.price);
+  if (free) save.free--; else save.bank -= ECON.price;
   save.packs++;
   for (const id of ids) {
     const n = save.own[id] = (save.own[id] || 0) + 1;
@@ -300,8 +306,8 @@ function turnUp(i) {
   Sound.fx(c.r === 'R' ? 'rare' : c.r === 'U' ? 'good' : 'flip');
   say(`${RARITY[c.r]}: ${plain(c)}`);
   if (pulls.every(p => p.up)) {
-    const ok = save.free > 0 || funds() >= ECON.price;
-    $('.menu', modal).innerHTML = `${ok ? `<button class="btn go" data-more>${save.free ? `Next free pack, ${save.free} left` : `Buy another ${coins(ECON.price)}`}</button>` : ''}<button class="btn ${ok ? '' : 'go'}" data-go="deck">Edit deck</button><button class="btn" data-go="shop">Done</button>`;
+    const ok = save.free > 0 || save.bank >= ECON.price;
+    $('.menu', modal).innerHTML = `${ok ? `<button class="btn go" data-more>${save.free ? `Next free pack, ${save.free} left` : `Buy another ${coins(ECON.price)}`}</button>` : ''}<button class="btn ${ok ? '' : 'go'}" data-go="shop">Done</button>`;
     $('.go', modal).focus({ preventScroll: true });
   } else if (!el.contains(document.activeElement)) $('[data-turn]', modal)?.focus({ preventScroll: true });
 }
@@ -331,7 +337,7 @@ function how(next) {
 <li><svg viewBox="0 0 40 40"><path d="M4 4 H24 L36 16 V36 H4Z" fill="#fffaf0" stroke="#5a4a5a" stroke-width="3"/><path d="M24 4 V16 H36Z" fill="#5a4a5a"/></svg><span><b>Dog-eared card.</b> The oldest card in each hand is face up to the other player. So is yours.</span></li>
 <li><svg viewBox="0 0 40 40"><path d="M23 2 L8 23 H19 L15 38 L32 16 H21Z" fill="#f2b632" stroke="#5a4a5a" stroke-width="2.500" stroke-linejoin="round"/></svg><span><b>Speed.</b> The faster card strikes first. A knockout stops the reply. Ties strike together.</span></li></ul>
 <p style="margin-top:14px"><b>The harder-hit card is shredded.</b> Whichever card costs its owner more HP in a clash is destroyed for good, from the deck and the collection. Equal damage shreds nothing. A duelist with no cards left loses, whatever their HP. Bleeding and torn pages don't count.</p>
-<p><b>Runs.</b> Wins pay coins. After each win you can cash out and bank them, or face the next rival. Lose, and the coins from the run are gone. Refill your deck to ${RULES.deck} between duels from your collection or the vending machine, with up to ${RULES.copies} copies of a card. If you can't, the run ends and you keep its coins. If a run leaves you short of a deck, you get ${ECON.pity} free packs.</p>
+<p><b>Runs.</b> Wins pay coins. After each win you can cash out and bank them, or face the next rival. Lose, and the coins from the run are gone. Refill your deck to ${RULES.deck} after each duel from your collection, with up to ${RULES.copies} copies of a card. If you can't, the run ends and you keep its coins. Between runs, spend banked coins on packs in the vending machine. If a run leaves you short of a deck, you get ${ECON.pity} free packs.</p>
 <p>You start each duel with ${RULES.hp} HP. From round ${RULES.tearFrom} the pages tear and both sides lose HP, so nobody can stall.</p>
 <div class="menu"><button class="btn go" ${next ? `data-duel="${next}"` : 'data-close'}>${next ? 'Start the duel' : 'Got it'}</button></div>`);
 }
@@ -343,14 +349,98 @@ function settings() {
 <label for="s-speed">Duel speed</label><select id="s-speed">${[[.75, 'Slow'], [1, 'Normal'], [1.6, 'Fast'], [2.6, 'Very fast']].map(([v, t]) => `<option value="${v}" ${+s.speed === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
 <label for="s-calm">Less motion</label><input type="checkbox" id="s-calm" ${s.calm ? 'checked' : ''}>
 <label for="s-all">Practice with every card and rival</label><input type="checkbox" id="s-all" ${save.all ? 'checked' : ''} ${screen === 'duel' ? 'disabled' : ''}></div>
-<p style="margin:16px 0 0;font-size:15px;color:var(--soft)">Your cards and coins are saved in this browser only.</p>
+<p style="margin:16px 0 0;font-size:15px;color:var(--soft)">Your game saves itself in this browser. Save it to a file to keep a copy or move it to another device.</p>
+<div class="two" style="margin-top:10px"><button class="btn" data-export>Save to file</button>${screen === 'duel' ? '' : '<button class="btn" data-import>Load from file</button>'}</div>
 <div class="menu"><button class="btn go" data-close>Done</button>${screen === 'duel' ? '<button class="btn" data-quit>Leave duel</button>' : '<button class="btn" data-reset>Start over</button>'}</div>`);
 }
+
+const num = (x, lo, hi, or = 0) => Number.isInteger(x) && x >= lo && x <= hi ? x : or;
+const real = id => typeof id === 'string' && Object.hasOwn(byId, id);
+const ids = (a, max) => Array.isArray(a) && a.length <= max && a.every(real);
+function goodDuel(d) {
+  if (!d || !rivalOf(d.r) || !d.s || !Array.isArray(d.s.p) || d.s.p.length !== 2 || d.s.over || !Number.isInteger(d.s.rng) || num(d.s.round, 1, 99) < 1) return null;
+  for (const p of d.s.p) {
+    if (!num(p?.max, 1, 999) || !num(p.hp, 1, p.max) || !Array.isArray(p.ink) || p.ink.length > RULES.ink || !p.ink.every(k => 'ETHD'.includes(k) && k.length === 1)) return null;
+    if (![p.deck, p.hand, p.used, p.torn].every(a => ids(a, RULES.deck)) || !p.hand.length || p.hand.length > RULES.hand) return null;
+    if (!p.st || !Object.entries(p.st).every(([k, v]) => Object.hasOwn(STATUS, k) && num(v, 1, 99))) return null;
+  }
+  const side = p => ({ hp: p.hp, max: p.max, ink: [...p.ink], st: { ...p.st }, deck: [...p.deck], hand: [...p.hand], used: [...p.used], torn: [...p.torn] });
+  return { r: d.r, d: num(d.d, 0, 2), s: { rng: d.s.rng, round: d.s.round, over: null, p: d.s.p.map(side) } };
+}
+function readSave(j) {
+  const x = j?.game === 'Dogear Duel' ? j.save : null;
+  if (!x || x.v !== 2 || !x.own || typeof x.own !== 'object' || !Object.keys(x.own).every(real)) return null;
+  const n = newBook(), big = 1e6, three = a => [0, 1, 2].map(i => ids(a?.[i], RULES.deck) ? [...a[i]] : []);
+  for (const k of ['bank', 'run', 'vol', 'free', 'runs', 'clears', 'wins', 'losses', 'packs']) n[k] = num(x[k], 0, k === 'vol' || k === 'free' ? 999 : big);
+  n.own = Object.fromEntries(Object.entries(x.own).filter(([, c]) => num(c, 1, 9999)));
+  n.stage = num(x.stage, 0, RIVALS.length - 1); n.best = num(x.best, 0, RIVALS.length - 1); n.cur = num(x.cur, 0, 2);
+  n.live = x.live === true; n.seen = x.seen === true; n.all = x.all === true;
+  n.fresh = ids(x.fresh, 24) ? [...x.fresh] : [];
+  n.decks = three(x.decks); n.pdecks = three(x.pdecks); n.duel = n.live ? goodDuel(x.duel) : null; n.pduel = goodDuel(x.pduel);
+  const s = x.set || {}, vol = (v, or) => num(v, 0, 100, or);
+  n.set = { music: vol(s.music, save.set.music), sfx: vol(s.sfx, save.set.sfx), speed: [.75, 1, 1.6, 2.6].includes(+s.speed) ? +s.speed : 1, calm: s.calm === true };
+  return n;
+}
+let saver = null;
+globalThis.claude?.use?.('downloads').then(d => { saver = d; }, () => {});
+async function exportSave() {
+  click('tick');
+  const now = new Date(), pad = n => String(n).padStart(2, '0'), filename = `dogear-duel-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`;
+  const data = JSON.stringify({ game: 'Dogear Duel', saved: now.toISOString(), save }, null, 1);
+  if (saver) {
+    try { await saver.save({ filename, data }); return toast('Game saved to a file.'); }
+    catch (e) { if (e?.code === 'declined') return; if (e?.code === 'rate_limited') return toast('Wait a moment, then try again.'); }
+  } else if (!globalThis.claude) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = filename;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    return toast('Game saved to a file.');
+  }
+  open(`<h2>Save to file</h2><p>This page can't save files here. Copy this text into a file named ${filename}.</p><textarea class="dump" readonly aria-label="Your saved game"></textarea><div class="menu"><button class="btn go" data-copy>Copy</button><button class="btn" data-close>Done</button></div>`);
+  $('.dump').value = data;
+}
+let incoming = null;
+function importSave() {
+  click('tick');
+  const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.hidden = true;
+  f.addEventListener('change', async () => {
+    const file = f.files[0]; f.remove(); if (!file) return;
+    let j = null;
+    try { if (file.size < 2e6) j = JSON.parse(await file.text()); } catch (e) {}
+    incoming = readSave(j);
+    if (!incoming) { Sound.fx('no'); return toast("That file isn't a Dogear Duel save. Nothing was changed."); }
+    const sum = s => `${plural(Object.values(s.own).reduce((a, b) => a + b, 0), 'card')} and ${plural(s.bank + s.run, 'coin')}`, when = new Date(j.saved);
+    open(`<h2>Load this game?</h2><p>The file has ${sum(incoming)}${isNaN(when) ? '' : `, saved ${when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`}.</p><p>It replaces your current game, which has ${sum(save)}. You can't undo this.</p><div class="menu"><button class="btn go" data-close>Keep my game</button><button class="btn" data-load>Load the file</button></div>`);
+  });
+  document.body.append(f); f.click();
+}
+function loadSave() {
+  if (!incoming) return;
+  save = incoming; incoming = null; tidy(); store(); apply();
+  modal.innerHTML = ''; click('good'); title(); toast('Game loaded.');
+}
+let checked = 0;
+async function checkVersion() {
+  if ($('.fresh') || document.hidden || Date.now() - checked < 60000) return;
+  checked = Date.now();
+  try {
+    const j = await (await fetch(`version.json?t=${checked}`, { cache: 'no-store' })).json();
+    if (j.version > VERSION) document.body.insertAdjacentHTML('beforeend', '<button class="btn go fresh" data-refresh>New version. Refresh</button>');
+  } catch (e) {}
+}
+async function refresh(b) {
+  b.disabled = true; b.textContent = 'Refreshing';
+  store();
+  await Promise.allSettled(['./', 'index.html', 'style.css', 'sim.js', 'art.js', 'audio.js', 'arena.js', 'game.js'].map(f => fetch(f, { cache: 'reload' })));
+  location.reload();
+}
+setInterval(checkVersion, 300000);
+document.addEventListener('visibilitychange', checkVersion);
 
 function start(id) {
   const r = rivalOf(id);
   if (save[slot()] && !save.all) return GO.resume();
   if (!save.all && r !== RIVALS[save.stage]) return rivals();
+  if (!save.all && legal() < RULES.deck) { title(); return toast(`You need ${RULES.deck} cards. Open some packs first.`); }
   if (deck().length !== RULES.deck) { modal.innerHTML = ''; toast(`Your deck needs ${RULES.deck} cards. It has ${deck().length}.`); return builder(); }
   modal.innerHTML = '';
   if (!save.all) { save.live = true; save.best = Math.max(save.best, save.stage); }
@@ -578,9 +668,9 @@ async function finish(r, over) {
   const out = D.s.why === 'cards', nx = RIVALS[save.stage], d = deck().length, own = legal(), short = own < RULES.deck;
   const head = over === 'a' ? (ended?.why === 'clear' ? 'The book is open' : 'You win') : over === 'b' ? (ended ? 'Run over' : 'Torn up') : 'A draw';
   const tornList = D.s.p[0].torn.length ? `<div class="gone"><p><b>Shredded for good</b></p><div>${D.s.p[0].torn.map(id => `<span>${Art.ink(byId[id].ink, 17)}${byId[id].n}${gem(byId[id].r)}</span>`).join('')}</div></div>` : '<p>You kept every card.</p>';
-  const next = save.all || ended ? '' : `<div class="nxt"><div class="sc" style="background:${Art.SCENES[nx.scene].sky};--g:${Art.SCENES[nx.scene].page}"><img alt="" data-art="${portrait(nx.c)}"></div><div><h3>${over === 'a' ? 'Next: ' : 'Again: '}${nx.name}</h3><p>${nx.hp + save.vol * 4} HP. Pays ${coins(Sim.purse(save.stage, save.vol))}</p></div><div class="stake"><b>${COIN}${save.run}</b><small>at stake</small></div></div><p>${short ? `You own ${own} usable cards. Buy packs to get back to ${RULES.deck}.` : d < RULES.deck ? `Your deck has ${d} of ${RULES.deck} cards. Refill it from your collection to go on.` : 'Your deck is ready.'} Lose the next duel and the coins at stake are gone.</p>`;
+  const next = save.all || ended ? '' : `<div class="nxt"><div class="sc" style="background:${Art.SCENES[nx.scene].sky};--g:${Art.SCENES[nx.scene].page}"><img alt="" data-art="${portrait(nx.c)}"></div><div><h3>${over === 'a' ? 'Next: ' : 'Again: '}${nx.name}</h3><p>${nx.hp + save.vol * 4} HP. Pays ${coins(Sim.purse(save.stage, save.vol))}</p></div><div class="stake"><b>${COIN}${save.run}</b><small>at stake</small></div></div><p>${short ? `You own ${own} usable cards. A deck needs ${RULES.deck}.` : d < RULES.deck ? `Your deck has ${d} of ${RULES.deck} cards. Refill it from your collection to go on.` : 'Your deck is ready.'} Lose the next duel and the coins at stake are gone.</p>`;
   const menu = save.all ? `<div class="menu">${b('Rematch', `data-duel="${r.id}"`, true)}${b('Edit deck', 'data-go="deck"')}${b('Rivals', 'data-go="rivals"')}</div>` : ended ? endMenu(ended)
-    : `<div class="menu">${short ? b('Vending machine', 'data-go="shop"', true) : d < RULES.deck ? b('Refill deck', 'data-go="deck"', true) : b(`Face ${nx.name}`, `data-duel="${nx.id}"`, true)}${canCash() ? b(`Cash out ${coins(save.run)}`, 'data-cash') : ''}${short ? '' : b('Vending machine', 'data-go="shop"')}${d < RULES.deck && !short ? '' : b('Edit deck', 'data-go="deck"')}</div>`;
+    : `<div class="menu">${short ? b('Main menu', 'data-go="title"', true) : d < RULES.deck ? b('Refill deck', 'data-go="deck"', true) : b(`Face ${nx.name}`, `data-duel="${nx.id}"`, true)}${canCash() ? b(`Cash out ${coins(save.run)}`, 'data-cash') : ''}${d < RULES.deck && !short ? '' : b('Edit deck', 'data-go="deck"')}</div>`;
   open(`<div class="res" style="margin:auto"><h2>${head}</h2><p style="font-size:19px"><b>${r.name}:</b> ${over === 'a' ? r.win : over === 'b' ? r.lose : 'Neither of us, then.'}</p>
 ${out ? `<p>${over === 'a' ? `${r.name} ran out of cards.` : 'You ran out of cards.'}</p>` : ''}${gain ? `<div class="earn">${COIN}<b>+${gain}</b></div>` : ''}${save.all ? '' : tornList}${ended ? endText(ended) : next}${menu}</div>`);
   if (gain) Sound.fx('coin');
@@ -609,6 +699,11 @@ function route(t) {
   if ('clear' in d) { click('fold'); decks()[save.cur] = []; store(); return redraw(); }
   if ('close' in d) { click('tick'); return close(); }
   if (d.peek) { click('flip'); return open(`<h2>${duel.r.name} holds</h2><div class="one">${card(d.peek, { tag: 'div', side: 'l' })}</div><div class="menu"><button class="btn go" data-close>Back</button></div>`); }
+  if ('export' in d) return exportSave();
+  if ('import' in d) return importSave();
+  if ('load' in d) return loadSave();
+  if ('copy' in d) { const x = $('.dump'); x.select(); return navigator.clipboard?.writeText(x.value).then(() => { t.textContent = 'Copied'; }, () => toast('Select the text and copy it.')); }
+  if ('refresh' in d) return refresh(t);
   if ('quit' in d) { click('tick'); modal.innerHTML = ''; return title(); }
   if ('reset' in d) { click('no'); if (t.dataset.sure) { const set = save.set; save = newBook({ set }); store(); modal.innerHTML = ''; return title(); } t.dataset.sure = 1; t.textContent = 'Erase cards and coins?'; }
 }
@@ -635,7 +730,7 @@ document.addEventListener('keydown', e => {
   if (modal.innerHTML) {
     if (e.key === 'Escape') close();
     if (e.key === 'Tab') {
-      const f = $$('button:not([disabled]),input,select', modal), i = f.indexOf(document.activeElement);
+      const f = $$('button:not([disabled]),input,select,textarea', modal), i = f.indexOf(document.activeElement);
       if (f.length && ((e.shiftKey && i <= 0) || (!e.shiftKey && i === f.length - 1))) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
     }
     return;
@@ -653,4 +748,5 @@ try { arena = await makeArena($('#arena')); } catch (e) { console.warn('3D unava
 apply();
 window.__qa = { state: () => ({ screen, busy: duel?.busy, over: duel?.s.over, hp: duel?.s.p.map(p => p.hp), round: duel?.s.round }), arena, save: () => save, Sound };
 title();
+checkVersion();
 if (old && !kept) open(`<h2>New rules</h2><p>Cards now come from booster packs, which you buy with coins from duels. You start with 15 common cards.</p><p>In each clash, the card that takes more damage is destroyed for good.</p><p>Your old collection does not carry over, but your settings do.</p><div class="menu"><button class="btn go" data-close>Start fresh</button></div>`);

@@ -8,10 +8,10 @@ A single-player card battle game played inside a pop-up storybook. It runs in th
 - In each clash, the card that costs its owner more HP is shredded for good, from the deck and the collection. Equal damage shreds nothing.
 - A duelist with no HP or no cards left loses.
 - Each win pays coins. Cash out to bank them, or go on to the next rival. Losing a duel ends the run and forfeits the coins from that run.
-- Between duels, refill the deck to 15 from the collection. The vending machine sells packs of two commons and one uncommon (4 in 5) or rare (1 in 5). A deck holds up to 3 copies of a card, and duplicates can be shredded for coins.
+- Between duels, refill the deck to 15 from the collection. Between runs, the vending machine sells packs of two commons and one uncommon (4 in 5) or rare (1 in 5) for banked coins. A deck holds up to 3 copies of a card, and duplicates can be shredded for coins.
 - If you can't refill the deck, the run ends and you keep its coins. If a run leaves you short of a deck, you get 5 free packs.
 
-Prices, payouts and the loss rule are in `ECON` in `sim.js`. Set `lossTakesRunCoins` to `false` to keep coins after a loss.
+Prices, payouts and the loss rule are in `ECON` in `sim.js`. Set `lossTakesRunCoins` to `false` to keep coins after a loss, or `packsMidRun` to `true` to let the vending machine open during a run.
 
 ## Play it locally
 
@@ -36,7 +36,13 @@ Then open http://localhost:8123/
 | `music/` | Scores for the music, as MIDI and Python source |
 | `tests/` | `unit.js` checks the rules, `bal.js` card balance and `camp.js` whole runs, all in Node. `shop.js` and `full.js` play the game in a browser and need Playwright and the local server. Set `FLAT=1` to run them without 3D, which is much faster |
 
-Progress is saved in the browser with `localStorage`.
+Progress is saved in the browser with `localStorage`. Settings has buttons to save the game to a JSON file and load it back.
+
+The Website and Patreon buttons on the title screen come from `LINKS` at the top of `game.js`.
+
+## Releasing a new version
+
+Raise `VERSION` in `game.js` and the number in `version.json` together. Open copies of the game check `version.json` and show a Refresh button when it is higher than their own.
 
 ## Third-party code
 
