@@ -36,7 +36,7 @@ Then open http://localhost:8123/
 | `art.js` | Paper creatures and scenery, drawn as SVG |
 | `audio.js`, `audio/` | Sound effects and music |
 | `music/` | Scores for the music, as MIDI and Python source |
-| `tests/` | `unit.js` checks the rules and `camp.js` whole runs, both in Node. `shop.js`, `full.js`, `fit.js` and `phone.js` play the game in a browser and need Playwright and the local server. Set `FLAT=1` to run them without 3D, which is much faster |
+| `tests/` | `unit.js` checks the rules and `camp.js` whole runs, both in Node. `shop.js`, `full.js`, `shiny.js`, `duel.js`, `fit.js` and `phone.js` play the game in a browser and need Playwright and the local server. Set `FLAT=1` to run them without 3D, which is much faster |
 
 Progress is saved in the browser with `localStorage`. Settings has buttons to save the game to a JSON file and load it back.
 
@@ -57,3 +57,7 @@ Raise `VERSION` in `game.js` and the number in `version.json` together, and add 
 ## Shiny cards
 
 Each pack rolls once, with the odds in `ECON.shiny`: 1% three shiny cards (a God Pack), 10% two, 25% one. Shiny is looks only. A shiny copy has `z` right after the dash in its id, like `frog1-z` or `frog1-zbs`. `save.shiny` lists the cards found as shiny for the Card Dex.
+
+## Ties and shown cards
+
+When a clash deals equal damage, each side rolls dice for its card: 1 for a common, 2 for an uncommon, 3 for a rare, plus 1 for a shiny. One die at `RULES.safe` or more saves the card. Each round, both sides also roll a d4 and show that many random cards from their hand. The AI only looks at the cards the player shows.

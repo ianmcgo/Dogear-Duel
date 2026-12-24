@@ -7,8 +7,8 @@ for(const R of S.RIVALS)for(let v=0;v<8;v++){const d=S.rivalDeck(R,v);A(d.length
 {const d=[...'abc'].flatMap(()=>['frog1','moth1','owl1','cran1','snai3']);const s=S.create({seed:2,a:d,b:d});s.p[0].hand=['frog1','moth1','frog1','owl1'];S.resolve(s,[{id:'frog1',at:2},{id:s.p[1].hand[0]}]);A.deepEqual(s.p[0].hand,['frog1','moth1','owl1'])}
 {const d=S.starter(rnd);let ties=0,torn=0;for(let g=0;g<300;g++){const s=S.create({seed:g,a:d,b:S.starter(rnd)});while(!s.over){const n=s.p.map(p=>p.torn.length),log=S.step(s,[S.think(s,0,.5,rnd),S.think(s,1,.5,rnd)]),e=log.find(x=>x.k==='shred'),took=[0,0];
 for(const x of log){if(x.k==='strike')took[1-x.who]+=x.dmg;if(x.k==='hurt'&&['self','jab'].includes(x.why))took[x.who]+=x.n}
-if(took[0]===took[1]){A(!e);ties++}else{A.equal(e.who,took[0]>took[1]?0:1);torn++}
-s.p.forEach((p,i)=>A.equal(p.torn.length-n[i],e&&e.who===i?1:0));A.deepEqual(S.invariants(s),[])}}console.log('clashes: shredded',torn,'even',ties)}
+const E2=log.filter(x=>x.k==='shred').map(x=>x.who),D=log.find(x=>x.k==='dice');if(took[0]===took[1]){A(D);D.rolls.forEach((a,i)=>{A.equal(a.length,S.dice(D.ids[i]));A(a.every(q=>q>=1&&q<=6));A.equal(E2.includes(i),!a.some(q=>q>=4))});ties++}else{A(!D);A.deepEqual(E2,[took[0]>took[1]?0:1]);torn++}
+s.p.forEach((p,i)=>A.equal(p.torn.length-n[i],E2.includes(i)?1:0));A.deepEqual(S.invariants(s),[])}}console.log('clashes: shredded',torn,'even',ties)}
 {const s=S.create({seed:1,a:S.starter(rnd),b:S.starter(rnd)});s.p[0].hand=['owl1'];s.p[0].deck=[];s.p[0].used=[];s.p[1].hand=['tusk1','tusk1','tusk1','tusk1'];s.p[0].hp=24;s.p[0].hand=['moth2'];S.step(s,[{id:'moth2'},{id:'tusk1'}]);if(s.p[0].torn.length){A.equal(s.over,'b');A.equal(s.why,'cards');A(s.p[0].hp>0);console.log('out of cards loses at',s.p[0].hp,'HP')}else throw Error('expected a shredded card')}
 {const seen={};let n=0;for(const c of S.CARDS)for(let k=0;k<400;k++){let id=c.id,z=c;for(let j=0;j<4;j++){const kind=rnd()<.5?'stat':'skill',opts=S.choices(id,kind).flat(),to=S.upgrade(id,kind,rnd);if(!opts.length){A.equal(to,null);continue}
 A(opts.includes(to));A(S.known(to));const a=S.byId[id],b=S.byId[to];A.equal(b.up.n,(a.up?.n||0)+1);A(b.up.n<=S.ECON.ups&&b.p<=6&&b.s<=6);A.equal(S.base(to),c.id);A(b.fx.filter(f=>f.added).length<=1);
@@ -24,3 +24,4 @@ console.log('shiny per pack',c.map(x=>(x/N*100).toFixed(2)+'%').join(' '));[.64,
 for(const i of ['frog1-z','frog1-zbbs'])A(S.known(i),i);for(const i of ['frog1-zz','frog1-bz','frog1-z-'])A(!S.known(i),i);
 let id='frog1-z';for(let k=0;k<3;k++){id=S.upgrade(id,'stat',rnd);A(S.byId[id].shiny&&S.byId[id].up.n===k+1)}A.equal(S.upgrade(id,'stat',rnd),null);A.equal(S.byId['frog1-zbbs'].n,'Hop In of Power 2 and Speed')}
 console.log('shiny ok');
+{S.known('frog1-z');S.known('cran3-z');A.deepEqual(['frog1','frog1-z','frog1-zb'].map(i=>(S.known(i),S.dice(i))),[1,2,2]);A.deepEqual(S.CARDS.map(c=>S.dice(c.id)-({C:1,U:2,R:3})[c.r]).filter(Boolean),[]);console.log('dice ok')}
