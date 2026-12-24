@@ -5,7 +5,7 @@ A single-player card battle game played inside a pop-up storybook. It runs in th
 ## How a run works
 
 - You start with 15 random common cards and climb through seven rivals.
-- In each clash, the card that costs its owner more HP is shredded for good, from the deck and the collection. Equal damage shreds nothing.
+- In each clash, the card that costs its owner more HP is shredded for good, from the deck and the collection. If the damage is equal, both sides roll dice to save their card.
 - A duelist with no HP or no cards left loses.
 - Each win pays coins. Cash out to bank them, or go on to the next rival. Losing a duel ends the run and forfeits the coins from that run.
 - Between duels, refill the deck to 15 from the collection. Between runs, the vending machine sells packs of two commons and one uncommon (4 in 5) or rare (1 in 5) for banked coins. A deck holds up to 3 copies of a card.
