@@ -67,6 +67,10 @@ Tapping a card on either screen, or a card the rival shows in a duel, opens `loo
 
 `save.met` holds the rivals already dueled as `id: [wins, losses]`. The Rival Dex in Collection shows only those, with the percent of all rivals. A draw counts as met.
 
+## The ending
+
+`save.tale` counts the current run: duels won, rival cards shredded, cards lost and seconds played. Clearing level 10 copies it into `save.fin`, and `ending(0..2)` shows the statistics, the credits and the victory screen. `save.fin` stays until the last screen is passed, so a reload in the middle picks the ending up again.
+
 ## Shiny cards
 
 Each pack rolls once, with the odds in `ECON.shiny`: 1% three shiny cards (a God Pack), 10% two, 25% one. Shiny is looks only. A shiny copy has `z` right after the dash in its id, like `frog1-z` or `frog1-zbs`. `save.shiny` lists the cards found as shiny for the Card Dex.

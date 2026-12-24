@@ -3,12 +3,13 @@ import { makeArena } from './arena.js';
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), modal = $('#modal'), fly = $('#fly');
 const { byId, base, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY, LEVELS } = Sim;
-const VERSION = 19;
+const VERSION = 20;
 const LINKS = [
   { name: 'Website', url: 'https://ianmcgo.github.io/website/' },
   { name: 'Patreon', url: 'https://www.patreon.com/cw/ianmcg' }
 ];
 const NEWS = [
+  { v: 20, date: 'December 24, 2026', did: ['A proper ending. Beat the level 10 boss in a full run to see your run statistics, the credits and a victory screen.', 'Each run now counts duels won, cards shredded, cards lost, coins earned and time played.'] },
   { v: 19, date: 'December 24, 2026', did: ['Every card has its own line of flavor text. Tap a card to zoom in and read it.', 'New Rival Dex inside Collection. It keeps every rival you have dueled, with their story and your wins and losses.', 'Card Dex and Rival Dex now sit side by side at the top of Collection.'] },
   { v: 18, date: 'December 24, 2026', did: ['Three new dungeons and nine new rivals, so there are ten levels now. The final bosses wait in the tenth.', 'You and the rival now always have the same HP: 24 each in the first dungeon, and 5 more each in every harder one.', 'New dungeons only unlock by clearing the one before in a full run. The last one can only be played in a full run.', 'The practice option with every card and rival is gone.'] },
   { v: 17, date: 'December 24, 2026', did: ['Settings fits on a phone screen. Audio and Updates are folded, so tap one to open it.'] },
@@ -33,9 +34,10 @@ const KEY = 'dogear.v2', BOXMAX = 99;
 const rnd = Math.random;
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const old = read('dogear.v1');
+const newTale = () => ({ won: 0, shred: 0, lost: 0, secs: 0 });
 const newBook = (keep = {}) => {
   const d = Sim.starter(rnd);
-  return { v: 2, own: Object.fromEntries(d.map(i => [i, 1])), bank: 0, scraps: 0, run: 0, won: 0, home: [], levels: LEVELS, route: Sim.route(rnd), live: false, stage: 0, mode: 'run', dun: null, beat: 0, vol: 0, best: 0, free: 0, runs: 0, clears: 0, wins: 0, losses: 0, packs: 0, decks: [d], box: 0, hold: [], dex: d.slice(), shiny: [], met: {}, cur: 0, fresh: [], seen: false, duel: null, ...keep };
+  return { v: 2, own: Object.fromEntries(d.map(i => [i, 1])), bank: 0, scraps: 0, run: 0, won: 0, home: [], levels: LEVELS, route: Sim.route(rnd), live: false, stage: 0, mode: 'run', dun: null, beat: 0, vol: 0, best: 0, free: 0, runs: 0, clears: 0, wins: 0, losses: 0, packs: 0, decks: [d], box: 0, hold: [], dex: d.slice(), shiny: [], met: {}, tale: newTale(), fin: null, cur: 0, fresh: [], seen: false, duel: null, ...keep };
 };
 let save = newBook({ set: { music: 55, sfx: 80, speed: 1, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, ...old?.set } });
 const kept = read(KEY);
@@ -102,11 +104,15 @@ function endRun(why) {
   for (const i of [...save.home, ...run]) if (home.length < RULES.deck && inDeck(home, i) < inDeck(run, i)) home.push(i);
   save.decks[0] = home; save.home = [];
   save.won = 0; save.live = false; save.duel = null; save.dun = null; save.beat = 0; save.stage = 0; save.runs++; save.route = Sim.route(rnd);
-  if (why === 'clear') { save.vol++; save.clears++; } else if (why === 'lost' && !e.solo) save.vol = 0;
+  if (why === 'clear') { save.vol++; save.clears++; save.fin = { ...save.tale, coins: e.coins, vol: save.vol, team: starTeam(run) }; } else if (why === 'lost' && !e.solo) save.vol = 0;
   if (e.left < RULES.deck) { e.pity = ECON.pity; save.free += ECON.pity; }
   store();
   return e;
 }
+const starTeam = run => {
+  const seen = new Set;
+  return [...run].sort((a, b) => 'RUC'.indexOf(byId[a].r) - 'RUC'.indexOf(byId[b].r)).filter(i => !seen.has(byId[i].c) && seen.add(byId[i].c)).slice(0, 3);
+};
 function checkRun() {
   if (!save.duel && save.live && save.dun) return deck().length || loose().length || save.hold.length ? null : endRun('short');
   if (save.duel || (save.live ? legal() : reach()) >= cap()) return null;
@@ -122,7 +128,18 @@ function setRoute(b, x) {
   b.route = Array.isArray(x.route) ? fresh.map((id, i) => rivalOf(x.route[i])?.lv === i ? x.route[i] : id) : fresh;
   if (b.live && b.duel && rivalOf(b.duel.r).lv === b.stage) b.route[b.stage] = b.duel.r;
 }
-if (kept?.v === 2) { setRoute(save, kept); save.met = goodMet(kept); }
+if (kept?.v === 2) { setRoute(save, kept); save.met = goodMet(kept); save.tale = goodTale(kept); save.fin = goodFin(kept.fin); }
+function goodTale(x) {
+  const t = newTale(), y = x.tale && typeof x.tale === 'object' ? x.tale : null;
+  for (const k of Object.keys(t)) if (Number.isInteger(y?.[k]) && y[k] >= 0 && y[k] < 1e7) t[k] = y[k];
+  if (y ? y.part === true : x.live === true) { t.part = true; if (!y) t.won = Number.isInteger(x.beat) && x.beat > 0 && x.beat <= LEVELS ? x.beat : 0; }
+  return t;
+}
+function goodFin(x) {
+  if (!x || typeof x !== 'object') return null;
+  const n = k => Number.isInteger(x[k]) && x[k] >= 0 && x[k] < 1e7 ? x[k] : 0;
+  return { ...goodTale({ tale: x }), coins: n('coins'), vol: n('vol'), team: Array.isArray(x.team) ? x.team.filter(i => typeof i === 'string' && byId[i]).slice(0, 3) : [] };
+}
 function goodMet(x) {
   const m = {}, n = k => Number.isInteger(k) && k >= 0 && k < 1e6 ? k : 0;
   if (x.met && typeof x.met === 'object') { for (const r of RIVALS) { const a = Object.hasOwn(x.met, r.id) && x.met[r.id]; if (Array.isArray(a)) m[r.id] = [n(a[0]), n(a[1])]; } }
@@ -260,7 +277,7 @@ function enter(to = '') {
     if (lv > save.best || !(lv in Sim.DUNGEONS)) return rivals();
     if (!ready(deck()) || legal() < RULES.deck) return rivals();
     if (legal() < Sim.need(lv)) return toast(`${Sim.DUNGEONS[lv].name} needs ${Sim.need(lv)} cards. You have ${legal()} you can use.`);
-    Object.assign(save, { home: deck().slice(), live: true, mode: to === 'run' || to === '' ? 'run' : 'solo', stage: lv, beat: 0, won: 0 });
+    Object.assign(save, { home: deck().slice(), live: true, mode: to === 'run' || to === '' ? 'run' : 'solo', stage: lv, beat: 0, won: 0, tale: newTale() });
     store();
   }
   const e = checkRun();
@@ -377,6 +394,7 @@ async function choose() {
   const slotAt = $$('.pull', modal)[marked], n = byId[id];
   if (--save.own[id] < 1) delete save.own[id];
   deck().splice(deck().lastIndexOf(id), 1);
+  save.tale.lost++;
   d.now = null; store();
   $('[data-settle]').disabled = true;
   click('grind'); shredder(slotAt); say(`${n.n} was shredded.`);
@@ -414,11 +432,11 @@ function endText(e) {
     short: `${beat}${e.inside ? 'You have no cards left to fight with.' : `The next dungeon needs a ${e.need}-card deck, and you have ${plural(e.left, 'usable card')}.`} ${kept}`,
     end: `${beat}${kept}`,
     solo: `You cleared ${e.name}. ${kept}`,
-    clear: `You cleared all ten dungeons and took home ${plural(e.coins, 'coin')}. The next full run is volume ${save.vol + 1}, with tougher rivals that pay more.`
+    clear: 'You cleared all ten dungeons.'
   }[e.why];
   return `<p>${t}</p>${e.pity ? `<p>You can't fill a ${RULES.deck}-card deck, so you get <b>${e.pity} free packs</b>. They are in the vending machine on the main menu.</p>` : `<p>Your ${plural(e.left, 'usable card')} carry over to the next run.</p>`}`;
 }
-const endMenu = () => `<div class="menu">${save.free ? '<button class="btn go" data-go="title">Main menu</button>' : '<button class="btn go" data-go="rivals">New run</button><button class="btn" data-go="deck">Edit deck</button><button class="btn" data-go="title">Main menu</button>'}</div>`;
+const endMenu = e => e?.why === 'clear' ? '<div class="menu"><button class="btn go" data-fin="0">Continue</button></div>' : `<div class="menu">${save.free ? '<button class="btn go" data-go="title">Main menu</button>' : '<button class="btn go" data-go="rivals">New run</button><button class="btn" data-go="deck">Edit deck</button><button class="btn" data-go="title">Main menu</button>'}</div>`;
 function runOver(e) {
   modal.dataset.lock = 1;
   open(`<div class="res" style="margin:auto"><h2>${{ end: 'Run ended', clear: 'The book is open', solo: 'Dungeon cleared' }[e.why] || 'Run over'}</h2>${endText(e)}${endMenu(e)}</div>`);
@@ -782,6 +800,37 @@ function toast(t) {
 }
 
 let lastFocus;
+function lasted(n) {
+  const h = Math.floor(n / 3600), m = Math.floor(n % 3600 / 60);
+  return h ? `${h} h ${m} min` : m ? `${m} min` : `${n} s`;
+}
+let turned = 0;
+function ending(at) {
+  const e = save.fin;
+  if (Date.now() - turned < 450) return true;
+  turned = Date.now();
+  if (duel) { duel = null; title(); }
+  delete modal.dataset.lock; modal.innerHTML = '';
+  if (!e) { title(); return true; }
+  if (at > 2) { save.fin = null; store(); click('good'); title(); return true; }
+  const go = t => `<div class="menu"><button class="btn go" data-fin="${at + 1}">${t}</button></div>`;
+  const row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  if (at === 0) {
+    click('coin');
+    open(`<div class="fin"><h2>Your run</h2><dl class="tale">${row('Duels won', e.won)}${row('Cards you shredded', e.shred)}${row('Cards you lost', e.lost)}${row('Coins earned', coins(e.coins))}${row('Time played', lasted(e.secs))}</dl>${e.part ? '<p class="hint">This run began before statistics were added, so some of these started counting partway.</p>' : ''}${go('Next')}</div>`);
+  } else if (at === 1) {
+    click('fold');
+    open(`<div class="fin roll"><p class="big">Dogear Duel</p><h2>created by Ian McGonigal</h2>${links()}<p class="small">3D pages: three.js, MIT License<br>Lettering: Grandstander and Nunito, SIL Open Font License<br>Instrument sounds: GeneralUser GS by S. Christian Collins</p>${go('Next')}</div>`);
+  } else {
+    Sound.play('win'); Sound.fx('good');
+    const bits = Array.from({ length: 36 }, (_, i) => `<i style="--x:${(i * 37 + 11) % 100}%;--d:${(i * 53 % 40) / 10}s;--t:${3 + i * 29 % 25 / 10}s;--c:var(--k${i % 5})"></i>`).join('');
+    open(`<div class="fin yay"><div class="bits" aria-hidden="true">${bits}</div><h2>Congratulations!</h2><p class="big">You won!</p><div class="team">${e.team.map(i => `<img alt="${NAMES[byId[i].c]}" data-art="${i}">`).join('')}</div><p>You cleared all ten dungeons and beat the last page. The next full run is volume ${e.vol + 1}, with tougher rivals that pay more.</p>${go('Main menu')}</div>`);
+  }
+  modal.dataset.lock = 1;
+  $('.dlg', modal).classList.add('finale');
+  return true;
+}
+setInterval(() => { if (save.live && begun && !document.hidden && duel?.tut === undefined) save.tale.secs++; }, 1000);
 let after = null;
 function open(body) { after = null; delete modal.dataset.back; if (!modal.innerHTML) lastFocus = document.activeElement; html(modal, `<div class="dlg panel" role="dialog" aria-modal="true">${body}</div>`); ($('.go', modal) || $('button', modal))?.focus({ preventScroll: true }); modal.scrollTop = 0; }
 function close() { if (modal.dataset.lock) return; if (after) return after(); if (modal.dataset.back) return settings(); modal.innerHTML = ''; lastFocus?.isConnected && lastFocus.focus(); }
@@ -881,7 +930,7 @@ function readSave(j) {
   n.live = x.live === true; n.seen = x.seen === true;
   n.fresh = ids(x.fresh, 24) ? [...x.fresh] : [];
   n.decks = Array.isArray(x.decks) && x.decks.length ? x.decks.slice(0, 20).map(d => ids(d, MOST) ? [...d] : []) : [[]]; n.home = ids(x.home, RULES.deck) ? [...x.home] : []; payUp(n); n.duel = n.live ? goodDuel(x.duel) : null;
-  found(n, plainIds(x.dex), plainIds(x.shiny)); n.box = num(x.box, 0, BOXMAX); n.hold = ids(x.hold, n.box) ? [...x.hold] : []; oneDeck(n, x); n.decks.length = 1; if (n.duel) n.duel.d = 0; setRoute(n, x); n.met = goodMet(x);
+  found(n, plainIds(x.dex), plainIds(x.shiny)); n.box = num(x.box, 0, BOXMAX); n.hold = ids(x.hold, n.box) ? [...x.hold] : []; oneDeck(n, x); n.decks.length = 1; if (n.duel) n.duel.d = 0; setRoute(n, x); n.met = goodMet(x); n.tale = goodTale(x); n.fin = goodFin(x.fin);
   n.mode = x.mode === 'solo' ? 'solo' : 'run'; n.beat = num(x.beat, 0, LEVELS, n.live ? n.stage : 0); n.dun = n.live ? goodDun(x.dun, n.stage) : null;
   const s = x.set || {}, vol = (v, or) => num(v, 0, 100, or);
   n.set = { music: vol(s.music, save.set.music), sfx: vol(s.sfx, save.set.sfx), speed: [.75, 1, 1.6, 2.6].includes(+s.speed) ? +s.speed : 1, calm: s.calm === true, ...(save.set.full ? { full: true } : {}), ...(Object.hasOwn(SORTS, s.sort) ? { sort: s.sort } : {}) };
@@ -1096,11 +1145,13 @@ async function commit(useBurst) {
   const real = D.tut === undefined;
   if (real) for (const torn of log.filter(e => e.k === 'shred' && e.who === 0)) {
     if (--save.own[torn.id] < 1) delete save.own[torn.id];
+    save.tale.lost++;
     const d = save.decks[0], at = d.lastIndexOf(torn.id);
     if (at >= 0) d.splice(at, 1);
     tidy();
   }
   if (real) {
+    save.tale.shred += log.filter(e => e.k === 'shred' && e.who === 1).length;
     save.duel = s.over ? null : { r: r.id, s, d: save.duel?.d ?? save.cur };
     if (s.over) settle(r, s.over);
     store();
@@ -1232,6 +1283,7 @@ function settle(r, over) {
   const tally = save.met[r.id] ||= [0, 0];
   if (over !== 'draw') tally[over === 'a' ? 0 : 1]++;
   if (over === 'a') {
+    save.tale.won++;
     const mid = save.dun?.now?.k === 'f', alone = solo();
     gain = Sim.reward(save.stage, volume(), save.mode, mid);
     save.bank += gain; save.won += gain; save.wins++;
@@ -1288,6 +1340,7 @@ function route(t) {
   if (d.cut) return cut(d.cut);
   if (d.peek) return look(d.peek, 'l');
   if (d.look) return look(d.look);
+  if (d.fin) return ending(+d.fin);
   if (d.rival) return meet(d.rival);
   if (d.dex) { click('tick'); dexTab = d.dex; $('.page').scrollTop = 0; return redraw(); }
   if (d.shred) return shred(d.shred);
@@ -1312,7 +1365,7 @@ function route(t) {
   if ('auto' in d) return auto();
   if ('clear' in d) { if (locked()) return click('no'); click('fold'); target().length = 0; store(); return redraw(); }
   if ('close' in d) { click('tick'); return close(); }
-  if ('begin' in d) { click('good'); begun = true; title(); return refund() || offer(); }
+  if ('begin' in d) { click('good'); begun = true; title(); return refund() || (save.fin ? ending(0) : offer()); }
   if ('export' in d) return exportSave();
   if ('import' in d) return importSave();
   if ('load' in d) return loadSave();
@@ -1329,6 +1382,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('a') || t && ('import' in t.dataset || 'refresh' in t.dataset)) away = Date.now();
   else if (t && !t.disabled && save.set.full && !wide()) goWide(true);
   if (t && !t.disabled) return route(t);
+  if (!e.target.closest('a') && $('.finale')) return ending(+$('[data-fin]').dataset.fin);
   if (e.target === modal && modal.innerHTML) close();
 });
 document.addEventListener('input', e => {
