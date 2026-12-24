@@ -1,0 +1,26 @@
+const { chromium } = require('playwright'), A = require('assert'), U = require('../sim.js');
+const [, , W = '384', H = '650', tag = 'pk'] = process.argv;
+(async () => {
+  const b = await chromium.launch({ channel: 'chrome' }), p = await b.newPage({ viewport: { width: +W, height: +H }, deviceScaleFactor: 2 });
+  await p.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; });
+  let bad = 0; p.on('pageerror', e => { bad++; console.log('ERR', e.message, e.stack?.split('\n')[1]); });
+  const S = () => p.evaluate(() => __qa.save()), sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+  const s = async n => { await p.waitForTimeout(500); const o = await p.evaluate(() => { const m = document.querySelector('#modal'), d = m.querySelector('.dlg'), g = document.querySelector('.page'); return d ? [m.scrollHeight - m.clientHeight, d.scrollWidth - d.clientWidth] : [g.scrollHeight - g.clientHeight, g.scrollWidth - g.clientWidth]; }); if (o[0] > 1 || o[1] > 1) console.log(n, 'scrolls', o.join()); await p.screenshot({ path: `/tmp/${tag}_${n}.png` }); };
+  await p.goto('http://localhost:8123/'); await p.waitForFunction(() => window.__qa);
+  await p.evaluate(() => { const s = __qa.save(); s.seen = true; s.bank = 185; __qa.arena.setSpeed(4); });
+  await p.click('[data-begin]'); await p.click('[data-go=shop]'); await s('one');
+  A(await p.isDisabled('#q-less')); await p.click('#q-more'); await p.click('#q-more'); await p.click('#q-less'); A.match(await p.textContent('#buy'), /2 packs/); await p.click('#e-Z'); A.match(await p.textContent('#buy'), /2 Lightning packs.*30/); await p.click('#k-3'); A.match(await p.textContent('#buy'), /50/); await p.click('#q-max'); A.match(await p.textContent('#buy'), /7 Lightning packs.*175/); await s('light'); await p.click('#k-0');
+  await p.click('#q-max'); A.match(await p.textContent('#buy'), /10 packs.*100/); A(await p.isDisabled('#q-more')); await s('max');
+  let o = await S(), n = sum(o.own);
+  await p.click('#buy'); await p.waitForSelector('.bigpack'); await s('tear'); let v = await S(); A.equal(v.bank, 85); A.equal(sum(v.own), n + 30); A.equal(v.packs, o.packs + 10);
+  await p.click('.bigpack'); await p.waitForSelector('.bulk'); await s('down'); A.equal((await p.$$('.turn')).length, 30);
+  await p.click('[data-turn="4"]'); A.equal((await p.$$('.turn')).length, 29); await p.click('[data-view="4"]'); await p.waitForSelector('.look'); await p.keyboard.press('Escape'); await p.waitForSelector('.bulk'); A.equal((await p.$$('.turn')).length, 29);
+  await p.click('[data-turn=all]'); await p.waitForSelector('[data-more]'); await s('up'); A.equal((await p.$$('.bulk .card.back')).length, 0); A.match(await p.textContent('[data-more]'), /8 more/);
+  await p.click('[data-view="7"]'); await p.click('[data-close]'); A.equal((await p.$$('[data-view]')).length, 30);
+  await p.click('[data-more]'); await p.waitForSelector('.bigpack'); await p.click('.bigpack'); await p.waitForSelector('.bulk'); await p.click('[data-turn=all]'); await p.waitForSelector('.dlg [data-go=shop]'); A.equal((await S()).bank, 5); await s('eight'); await p.click('.dlg [data-go=shop]'); A(await p.isDisabled('#buy'));
+  await p.evaluate(() => { __qa.save().free = 5; }); await p.click('.hd [data-go=title]'); await p.click('[data-go=shop]'); await s('free'); await p.click('#q-max'); A.match(await p.textContent('#buy'), /Open 5 free/); await p.click('#q-less'); await p.click('#q-less'); await p.click('#buy'); await p.waitForSelector('.bigpack'); v = await S(); A.equal(v.free, 2); A.equal(v.bank, 5); await p.click('.bigpack'); await p.waitForSelector('.bulk'); await p.click('[data-turn=all]'); await p.waitForSelector('[data-more]'); await s('three');
+  await p.click('[data-more]'); await p.waitForSelector('.bigpack'); A.equal((await S()).free, 0);
+  await p.click('.bigpack'); await p.click('[data-turn=all]'); await p.click('.dlg [data-go=shop]'); await p.evaluate(() => { const s = __qa.save(); s.own = Object.fromEntries(s.decks[0].map(i => [i, 1])); s.bank = 45; }); await p.click('#e-D'); await p.click('#k-2'); o = await S(); await p.click('#buy'); await p.waitForSelector('.bigpack'); await s('dark'); v = await S(); A.equal(v.bank, 5); A.equal(v.free, o.free);
+  const got = Object.entries(v.own).reduce((k, [i, c]) => k + (c - (o.own[i] || 0)) * (U.byId[i.split('-')[0]].ink === 'D' ? 1 : 0), 0); A(got >= 4, 'dark cards ' + got);
+  console.log(tag, 'packs ok', 'errors', bad); A.equal(bad, 0); await b.close();
+})().catch(e => { console.log('FAIL', e.stack.slice(0, 700)); process.exit(1); });

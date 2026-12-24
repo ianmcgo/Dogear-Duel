@@ -83,3 +83,7 @@ When a clash deals equal damage, each side rolls dice for its card: 1 for a comm
 ## Reserve box
 
 `save.box` is the number of spaces (0 when not bought) and `save.hold` lists its cards. A copy can be in the deck or the box, not both. Prices are in `ECON` (`box`, `boxSize`, `slot`, `slotStep`). `oneDeck()` moves saves from before version 8 to one deck and refunds bought deck spots. `RES=6 node tests/camp.js` simulates a bigger box.
+
+## Packs
+
+The vending machine sells up to 10 packs at once. A mixed pack costs `ECON.price`. An element pack adds `ECON.sure` coins for each of its 1 to 3 guaranteed cards (`Sim.pack(rnd, ink, n)`). Rarity and shiny odds are the same for all packs, and free packs are always mixed. `card-back.svg` is the back of every face-down card.

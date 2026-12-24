@@ -239,7 +239,7 @@ const Sim = (() => {
   const UNCOMMONS = 'kiln2 mant2 mant3 ram2 angl2 blot2 blot3 snap1 stag2 stum1 owl2 spid2 cat2 bell2 cran2 crab2 snai1 wyrm2 golm2 kite3 mill2 lion2 crow3 jar2 drum3 coil2 kiln5 ram5 frog5 tusk5 snap5 stag5 owl5 bell5 goos5 mill5 crab5 golm5 hart5 crow5 hare5 coil5 fox4 para3 para4 bear4 bat3 bat4 drak4 dill3 dill4 bee3 bee4 tin4'.split(' ');
   for (const c of CARDS) c.r = RARES.includes(c.id) ? 'R' : UNCOMMONS.includes(c.id) ? 'U' : 'C';
   const RARITY = { C: 'Common', U: 'Uncommon', R: 'Rare' };
-  const ECON = { price: 10, scrap: { C: 1, U: 2, R: 3 }, stat: 3, skill: 5, ups: 3, box: 10, boxSize: 3, slot: 15, slotStep: 5, win: 40, step: 10, volume: 5, rare: .2, shiny: { three: .01, two: .1, one: .25 }, pity: 5, packsMidRun: false };
+  const ECON = { price: 10, sure: 5, scrap: { C: 1, U: 2, R: 3 }, stat: 3, skill: 5, ups: 3, box: 10, boxSize: 3, slot: 15, slotStep: 5, win: 40, step: 10, volume: 5, rare: .2, shiny: { three: .01, two: .1, one: .25 }, pity: 5, packsMidRun: false };
   const byId = Object.fromEntries(CARDS.map(c => [c.id, c]));
   const TOP = { p: 6, s: 6 };
   const SKILLS = {
@@ -323,7 +323,12 @@ const Sim = (() => {
     return out;
   }
   const starter = rnd => take(ofRarity('C'), RULES.deck, rnd);
-  const pack = rnd => [...take(ofRarity('C'), 2, rnd), ...take(ofRarity(rnd() < ECON.rare ? 'R' : 'U'), 1, rnd)];
+  const surely = (ink, n, rnd) => {
+    const at = take([0, 1, 2], n, rnd), third = rnd() < ECON.rare ? 'R' : 'U', ids = [];
+    for (let i = 0; i < 3; i++) ids.push(take(ofRarity(i < 2 ? 'C' : third).filter(id => !ids.includes(id) && (!at.includes(i) || byId[id].ink === ink)), 1, rnd)[0]);
+    return ids;
+  };
+  const pack = (rnd, ink, n) => n ? surely(ink, n, rnd) : [...take(ofRarity('C'), 2, rnd), ...take(ofRarity(rnd() < ECON.rare ? 'R' : 'U'), 1, rnd)];
   const dice = id => ({ C: 1, U: 2, R: 3 })[byId[id].r] + (byId[id].shiny ? 1 : 0);
   const gloss = id => { const u = parts(id); if (!u) return null; const to = join({ ...u, z: 'z' }); return known(to) ? to : null; };
   function polish(ids, rnd) {
