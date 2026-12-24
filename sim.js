@@ -11,7 +11,7 @@ const Sim = (() => {
   };
   const factor = (a, b) => INKS[a].beats === b ? 2 : INKS[b].beats === a ? .5 : 1;
   const matchup = k => ({ strong: INKS[k].beats, weak: Object.keys(INKS).find(x => INKS[x].beats === k) });
-  const RULES = { safe: 4, hp: 24, hand: 4, deck: 15, grow: 5, ink: 8, tearFrom: 14, copies: 3 };
+  const RULES = { safe: 4, hp: 24, tough: 5, hand: 4, deck: 15, grow: 5, ink: 8, tearFrom: 14, copies: 3 };
   const STATUS = {
     daze: 'Dazed', slow: 'Slowed', quick: 'Quick', rally: 'Rallied',
     sag: 'Sagging', ward: 'Warded', bleed: 'Fraying', open: 'Seen'
@@ -336,78 +336,106 @@ const Sim = (() => {
     const at = take(ids.map((_, i) => i), Math.min(n, ids.length), rnd);
     return ids.map((id, i) => at.includes(i) ? gloss(id) : id);
   }
+  const life = lv => RULES.hp + RULES.tough * lv, wits = (r, volume = 0) => Math.min(.95, r.skill + .05 * volume);
   const need = stage => RULES.deck + RULES.grow * stage;
   const purse = (i, volume) => ECON.win + ECON.step * i + ECON.volume * volume;
   const owned = own => Object.entries(own).reduce((n, [i, x]) => { n[base(i)] = (n[base(i)] || 0) + x; return n; }, {});
   const usable = own => Object.values(owned(own)).reduce((n, x) => n + Math.min(RULES.copies, x), 0);
 
   const RIVALS = [
-    { id: 'pim', lv: 0, name: 'Pim', title: 'learning to read', c: 'kitesprite', scene: 'meadow', skill: .1, hp: 15,
+    { id: 'pim', lv: 0, name: 'Pim', title: 'learning to read', c: 'kitesprite', scene: 'meadow', skill: .05,
       say: 'I only know half the words. That still counts!', win: 'You read faster than me.', lose: 'I won? I won!',
-      deck: ['goos1', 'goos2', 'kite1', 'kite2', 'mill1', 'cran1', 'goos1', 'kite1', 'mill1', 'frog1', 'snai2', 'tusk2', 'boar1', 'crab1', 'snap2'] },
-    { id: 'dot', lv: 0, name: 'Dot Pebble', title: 'collects rocks', c: 'bouldillo', scene: 'meadow', skill: .1, hp: 13,
+      deck: ['goos1', 'owl4', 'kite1', 'kite2', 'mill1', 'cran1', 'goos1', 'kite1', 'mill1', 'moth4', 'snai2', 'tusk2', 'boar1', 'crab1', 'snap2'] },
+    { id: 'dot', lv: 0, name: 'Dot Pebble', title: 'collects rocks', c: 'bouldillo', scene: 'meadow', skill: .05,
       say: 'This one is my best rock. You can look, but no touching.', win: 'You can have a rock, I suppose.', lose: 'Rocks win!',
-      deck: ['dill1', 'dill2', 'snai2', 'snai4', 'mole1', 'mole4', 'golm1', 'golm4', 'crab1', 'crab4', 'dill1', 'mole2', 'stum4', 'tusk2', 'bear1'] },
-    { id: 'wick', lv: 0, name: 'Wick', title: 'up past bedtime', c: 'candlehart', scene: 'night', skill: .15, hp: 16,
+      deck: ['dill1', 'dill2', 'snai2', 'dill2', 'mant4', 'mole4', 'tin3', 'golm4', 'crab1', 'crab4', 'dill1', 'mole2', 'cran4', 'bat1', 'bee2'] },
+    { id: 'wick', lv: 0, name: 'Wick', title: 'up past bedtime', c: 'candlehart', scene: 'night', skill: .05,
       say: 'Five more minutes. And one more game.', win: 'All right. Bed.', lose: 'I am not even tired!',
       deck: ['hart1', 'hart4', 'bee1', 'bee2', 'crow1', 'crow4', 'lion1', 'lion4', 'wyrm1', 'wyrm4', 'hart1', 'bee1', 'moth2', 'goos4', 'coil1'] },
-    { id: 'soot', lv: 1, name: 'Soot Harrow', title: 'candle maker', c: 'singemoth', scene: 'kiln', skill: .25, hp: 15,
+    { id: 'soot', lv: 1, name: 'Soot Harrow', title: 'candle maker', c: 'singemoth', scene: 'kiln', skill: .1,
       say: 'Careful. Paper and I have a history.', win: 'Snuffed out. Fair enough.', lose: 'Went up lovely, that did.',
-      deck: ['moth1', 'moth2', 'moth3', 'mant1', 'mant2', 'mant3', 'kiln1', 'kiln2', 'ram1', 'ram2', 'ram1', 'crow1', 'snai3', 'moth3', 'kiln1'] },
-    { id: 'bram', lv: 1, name: 'Bram Kettle', title: 'sells tea by the pier', c: 'parasoljelly', scene: 'harbour', skill: .25, hp: 15,
+      deck: ['moth1', 'moth2', 'moth3', 'mant1', 'frog4', 'stag4', 'goos1', 'tin1', 'ram1', 'ram4', 'kite4', 'crow1', 'snap3', 'moth3', 'snap4'] },
+    { id: 'bram', lv: 1, name: 'Bram Kettle', title: 'sells tea by the pier', c: 'parasoljelly', scene: 'harbour', skill: .1,
       say: 'Sit, sip, and lose slowly. No rush.', win: 'That was not my cup of tea.', lose: 'Come back when it has cooled down.',
-      deck: ['frog1', 'frog2', 'frog4', 'frog5', 'para1', 'para2', 'para4', 'angl4', 'tusk4', 'tusk1', 'para2', 'frog2', 'blot4', 'stum4', 'hart1'] },
-    { id: 'tilly', lv: 1, name: 'Tilly Cog', title: 'mends broken toys', c: 'tintoy', scene: 'kiln', skill: .3, hp: 17,
+      deck: ['frog1', 'frog2', 'frog4', 'frog3', 'para1', 'para2', 'para1', 'lion4', 'jar1', 'coil1', 'para2', 'hare4', 'blot4', 'bell1', 'hart1'] },
+    { id: 'tilly', lv: 1, name: 'Tilly Cog', title: 'mends broken toys', c: 'tintoy', scene: 'kiln', skill: .1,
       say: 'I built this one from spare parts. Mind your fingers.', win: 'Back to the workbench.', lose: 'Works better than new.',
-      deck: ['tin1', 'tin2', 'tin3', 'tin4', 'tin1', 'coil1', 'coil4', 'drum1', 'drum2', 'hare1', 'jar1', 'jar4', 'golm1', 'crab1', 'mole1'] },
-    { id: 'nettle', lv: 2, name: 'Aunt Nettle', title: 'keeper of the hedge maze', c: 'brambleboar', scene: 'meadow', skill: .4, hp: 16,
+      deck: ['tin1', 'frog3', 'tin3', 'tin2', 'tin1', 'coil1', 'coil4', 'drum1', 'drum2', 'hare1', 'jar1', 'jar4', 'golm1', 'crab1', 'mole1'] },
+    { id: 'nettle', lv: 2, name: 'Aunt Nettle', title: 'keeper of the hedge maze', c: 'brambleboar', scene: 'meadow', skill: .15,
       say: 'Sit down, dear. This will only sting.', win: 'Pulled up by the roots. Good for you.', lose: 'You should have worn gloves.',
-      deck: ['boar1', 'boar2', 'snap1', 'snap2', 'snap3', 'stum1', 'stum2', 'stag1', 'stag2', 'stag3', 'mole1', 'golm1', 'kite2', 'boar1', 'snap3'] },
-    { id: 'gull', lv: 2, name: 'Gull Avery', title: 'races kites', c: 'ribbondrake', scene: 'harbour', skill: .4, hp: 16,
+      deck: ['boar1', 'boar2', 'snap1', 'snap2', 'snap3', 'stum1', 'stum2', 'stag1', 'stag4', 'stag3', 'mole1', 'golm1', 'kite2', 'boar1', 'snap3'] },
+    { id: 'gull', lv: 2, name: 'Gull Avery', title: 'races kites', c: 'ribbondrake', scene: 'harbour', skill: .15,
       say: 'Blink and you will miss it. Most people do.', win: 'You cut my string.', lose: 'Too slow!',
       deck: ['drak1', 'drak2', 'drak4', 'kite2', 'kite3', 'goos2', 'goos3', 'goos5', 'cran1', 'cran4', 'kite4', 'drak2', 'hare2', 'crow2', 'owl1'] },
-    { id: 'murk', lv: 2, name: 'Old Murk', title: 'digs by lamplight', c: 'spademole', scene: 'night', skill: .4, hp: 16,
+    { id: 'murk', lv: 2, name: 'Old Murk', title: 'digs by lamplight', c: 'spademole', scene: 'night', skill: .15,
       say: 'There is something under this page. I can hear it.', win: 'Fill the hole in when you go.', lose: 'Down you go.',
-      deck: ['mole1', 'mole2', 'mole3', 'mole4', 'mole5', 'golm1', 'golm2', 'golm4', 'crab2', 'crab4', 'dill3', 'snai3', 'bat1', 'bell1', 'mole2'] },
-    { id: 'vesper', lv: 3, name: 'Vesper Lull', title: 'night watch', c: 'hushowl', scene: 'night', skill: .45, hp: 17,
+      deck: ['mole1', 'mole2', 'mole3', 'mole4', 'mole1', 'golm1', 'bee2', 'crow1', 'crab1', 'crab4', 'dill1', 'snai3', 'bat1', 'bell1', 'mole2'] },
+    { id: 'vesper', lv: 3, name: 'Vesper Lull', title: 'night watch', c: 'hushowl', scene: 'night', skill: .25,
       say: 'Speak quietly. The cards are listening.', win: 'Morning already?', lose: 'Good night.',
-      deck: ['owl1', 'owl2', 'owl3', 'spid1', 'spid2', 'spid3', 'cat1', 'cat2', 'cat3', 'bell1', 'bell2', 'bell3', 'owl1', 'cat1', 'wyrm2'] },
-    { id: 'fry', lv: 3, name: 'Captain Fry', title: 'starts most fires', c: 'cinderfox', scene: 'kiln', skill: .45, hp: 17,
+      deck: ['owl1', 'owl2', 'owl3', 'spid2', 'spid2', 'spid3', 'bat3', 'cat2', 'cat2', 'bell5', 'bell2', 'bell3', 'owl5', 'cat2', 'wyrm2'] },
+    { id: 'fry', lv: 3, name: 'Captain Fry', title: 'starts most fires', c: 'cinderfox', scene: 'kiln', skill: .25,
       say: 'Stand back. Further. No, further than that.', win: 'That one got away from me.', lose: 'Under control. Mostly.',
-      deck: ['fox1', 'fox2', 'fox3', 'fox4', 'fox5', 'mant1', 'mant4', 'mant5', 'moth1', 'moth3', 'moth5', 'kiln2', 'ram1', 'fox1', 'crab5'] },
-    { id: 'dawn', lv: 3, name: 'Dawn Pascoe', title: 'opens the shutters', c: 'dawncrower', scene: 'meadow', skill: .45, hp: 17,
+      deck: ['fox1', 'fox2', 'fox3', 'fox4', 'fox5', 'mant1', 'mant4', 'mant1', 'moth1', 'moth3', 'moth2', 'kiln2', 'ram1', 'fox1', 'crab5'] },
+    { id: 'dawn', lv: 3, name: 'Dawn Pascoe', title: 'opens the shutters', c: 'dawncrower', scene: 'meadow', skill: .25,
       say: 'Rise and shine. You are already late.', win: 'I will let you sleep in tomorrow.', lose: 'That is what mornings are for.',
-      deck: ['crow1', 'crow2', 'crow3', 'crow4', 'crow5', 'bee1', 'bee4', 'bee5', 'lion1', 'lion2', 'hart2', 'hart5', 'wyrm5', 'crow2', 'cran2'] },
-    { id: 'marl', lv: 4, name: 'Marl Ferry', title: 'harbour pilot', c: 'tuskberg', scene: 'harbour', skill: .47, hp: 16,
+      deck: ['crow1', 'crow3', 'crow3', 'crow5', 'crow5', 'bee3', 'bee4', 'bee5', 'lion2', 'lion2', 'hart5', 'hart5', 'wyrm5', 'crow3', 'cran2'] },
+    { id: 'marl', lv: 4, name: 'Marl Ferry', title: 'harbour pilot', c: 'tuskberg', scene: 'harbour', skill: .35,
       say: 'Tide comes in, tide goes out. You go out.', win: 'Well, that has sunk me.', lose: 'Mind the current next time.',
-      deck: ['frog1', 'frog3', 'angl1', 'angl2', 'angl3', 'blot1', 'blot2', 'blot3', 'tusk1', 'tusk2', 'tusk3', 'cran2', 'frog3', 'tusk1', 'goos2'] },
-    { id: 'bo', lv: 4, name: 'Bo Thistle', title: 'honey thief', c: 'mossbear', scene: 'meadow', skill: .47, hp: 16,
+      deck: ['frog1', 'frog3', 'angl1', 'angl2', 'angl3', 'blot1', 'blot2', 'blot3', 'tusk1', 'tusk2', 'tusk3', 'cran1', 'frog3', 'tusk1', 'goos2'] },
+    { id: 'bo', lv: 4, name: 'Bo Thistle', title: 'honey thief', c: 'mossbear', scene: 'meadow', skill: .35,
       say: 'I was here first. So was my lunch.', win: 'Fine. Keep the honey.', lose: 'Sticky, but fair.',
-      deck: ['bear1', 'bear2', 'bear3', 'bear4', 'bear5', 'stum1', 'stum3', 'stum5', 'boar2', 'boar3', 'stag3', 'stag5', 'boar4', 'bear3', 'bee3'] },
-    { id: 'jack', lv: 4, name: 'Rattle Jack', title: 'plays for spare coins', c: 'drumulus', scene: 'harbour', skill: .55, hp: 18,
+      deck: ['bear1', 'bear2', 'bear3', 'bear4', 'bear5', 'stum1', 'stum3', 'stum2', 'boar2', 'boar1', 'stag1', 'stag5', 'boar4', 'bear3', 'bee3'] },
+    { id: 'jack', lv: 4, name: 'Rattle Jack', title: 'plays for spare coins', c: 'drumulus', scene: 'harbour', skill: .35,
       say: 'You will feel this one before you hear it.', win: 'Tough crowd.', lose: 'Thank you, thank you. Tips in the hat.',
-      deck: ['drum1', 'drum2', 'drum3', 'drum4', 'drum5', 'hare1', 'hare3', 'hare4', 'jar2', 'jar3', 'coil2', 'coil5', 'tin3', 'drum2', 'ram5'] },
-    { id: 'hatch', lv: 5, name: 'Dr. Hatch', title: 'mender of torn books', c: 'stormjar', scene: 'kiln', skill: .55, hp: 17,
+      deck: ['drum1', 'drum2', 'drum3', 'drum4', 'drum5', 'hare1', 'hare3', 'hare4', 'jar2', 'jar1', 'coil2', 'coil5', 'tin3', 'drum2', 'ram5'] },
+    { id: 'hatch', lv: 5, name: 'Dr. Hatch', title: 'mender of torn books', c: 'stormjar', scene: 'kiln', skill: .42,
       say: 'Hold still. I have only lost two patients.', win: 'I will need more glue.', lose: 'Clean cut. No scar.',
-      deck: ['jar1', 'jar2', 'jar3', 'coil1', 'coil2', 'coil3', 'hare1', 'hare2', 'drum3', 'mole1', 'mole3', 'golm1', 'golm3', 'crab2', 'crab3'] },
-    { id: 'silk', lv: 5, name: 'Madam Silk', title: 'unpicks other people\'s work', c: 'weftspinner', scene: 'night', skill: .55, hp: 17,
+      deck: ['jar1', 'jar2', 'jar3', 'coil1', 'coil2', 'coil3', 'hare1', 'hare2', 'drum3', 'mole1', 'mole3', 'golm1', 'golm3', 'crab2', 'crab1'] },
+    { id: 'silk', lv: 5, name: 'Madam Silk', title: 'unpicks other people\'s work', c: 'weftspinner', scene: 'night', skill: .42,
       say: 'What a lovely deck. Which thread should I pull first?', win: 'I seem to be in a knot.', lose: 'It all came apart so nicely.',
-      deck: ['spid1', 'spid2', 'spid3', 'spid4', 'spid5', 'bat3', 'bat4', 'bat5', 'bell3', 'bell5', 'cat2', 'cat5', 'owl5', 'blot3', 'spid2'] },
-    { id: 'royce', lv: 5, name: 'Ember Royce', title: 'runs the forge', c: 'brazenhorn', scene: 'kiln', skill: .5, hp: 16,
+      deck: ['spid1', 'spid2', 'spid3', 'spid4', 'spid5', 'bat3', 'bat4', 'bat5', 'bell3', 'bell5', 'cat2', 'cat1', 'owl5', 'blot3', 'spid2'] },
+    { id: 'royce', lv: 5, name: 'Ember Royce', title: 'runs the forge', c: 'brazenhorn', scene: 'kiln', skill: .42,
       say: 'I do not fold. I bend things.', win: 'Good steel, that.', lose: 'Needed more time in the fire.',
-      deck: ['ram1', 'ram2', 'ram3', 'ram4', 'ram5', 'kiln3', 'kiln5', 'kiln2', 'mant3', 'golm3', 'golm5', 'ram4', 'crab3', 'ram1', 'kiln4'] },
-    { id: 'binder', lv: 6, name: 'The Binder', title: 'who sewed the book shut', c: 'bookwyrm', scene: 'night', skill: .65, hp: 20, boss: true,
+      deck: ['ram1', 'ram2', 'ram3', 'ram4', 'ram5', 'kiln3', 'kiln1', 'kiln1', 'mant1', 'golm1', 'golm4', 'ram4', 'crab1', 'ram1', 'kiln4'] },
+    { id: 'flint', lv: 6, name: 'Nan Flint', title: 'sells matches, no refunds', c: 'strikemantis', scene: 'kiln', skill: .48,
+      say: 'One strike is all I ever need.', win: 'Damp. The whole box was damp.', lose: 'Mind the ashes on your way out.',
+      deck: ['mant1', 'mant2', 'mant3', 'mant4', 'mant5', 'mant2', 'mant5', 'moth3', 'moth5', 'fox4', 'fox5', 'kiln2', 'kiln5', 'ram2', 'mant1'] },
+    { id: 'quill', lv: 6, name: 'Quill Barrow', title: 'signs other people\'s letters', c: 'blotterpus', scene: 'harbour', skill: .48,
+      say: 'Sign here. And here. You need not read it.', win: 'I shall deny I was ever here.', lose: 'It is all in the small print.',
+      deck: ['blot1', 'blot2', 'blot3', 'blot4', 'blot5', 'blot2', 'blot3', 'cat2', 'coil2', 'spid1', 'bat1', 'bat4', 'wyrm1', 'wyrm2', 'angl5'] },
+    { id: 'clapper', lv: 6, name: 'Sister Clapper', title: 'rings the last bell', c: 'bellwraith', scene: 'night', skill: .48,
+      say: 'I ring it once for you, and once for your deck.', win: 'Quiet at last. How odd.', lose: 'That was your bell.',
+      deck: ['bell1', 'bell2', 'bell3', 'bell4', 'bell5', 'bell3', 'bell2', 'owl2', 'owl5', 'cat3', 'golm2', 'hare1', 'jar4', 'boar2', 'bell5'] },
+    { id: 'horace', lv: 7, name: 'Sir Horace', title: 'challenges everyone he meets', c: 'sirstagbug', scene: 'meadow', skill: .55,
+      say: 'En garde! Unless you are busy?', win: 'A splendid defeat. My best yet.', lose: 'Up you get. Again tomorrow?',
+      deck: ['stag1', 'stag2', 'stag3', 'stag4', 'stag5', 'stag3', 'stag5', 'golm2', 'golm3', 'golm5', 'crab2', 'dill4', 'dill5', 'boar4', 'stag2'] },
+    { id: 'juniper', lv: 7, name: 'Juniper Vane', title: 'goes where the wind says', c: 'gustgoose', scene: 'harbour', skill: .55,
+      say: 'The geese voted. We are fighting you.', win: 'The wind changed. It does that.', lose: 'Honk, as they say.',
+      deck: ['goos1', 'goos2', 'goos3', 'goos4', 'goos5', 'goos3', 'goos5', 'mill2', 'mill3', 'drak4', 'drak5', 'kite3', 'kite5', 'cran2', 'goos2'] },
+    { id: 'volta', lv: 7, name: 'Volta Spark', title: 'borrowed the lightning', c: 'coilcobra', scene: 'kiln', skill: .55,
+      say: 'I meant to give it back. Hold this wire.', win: 'Blown a fuse. Several, in fact.', lose: 'Your hair looks better like that.',
+      deck: ['coil1', 'coil2', 'coil3', 'coil4', 'coil5', 'coil3', 'coil5', 'hare1', 'hare3', 'hare5', 'drum3', 'jar2', 'jar5', 'tin4', 'tin5'] },
+    { id: 'root', lv: 8, name: 'Granny Root', title: 'has outlived three forests', c: 'oldstump', scene: 'meadow', skill: .62,
+      say: 'Take your time, sapling. I always do.', win: 'Hm. I will remember that for a century.', lose: 'You will grow back. Most things do.',
+      deck: ['stum1', 'stum2', 'stum3', 'stum4', 'stum5', 'stum3', 'stum1', 'bear4', 'bear5', 'snap3', 'snap5', 'frog2', 'para4', 'snai1', 'stum4'] },
+    { id: 'halfmoon', lv: 8, name: 'Count Halfmoon', title: 'only visits after dark', c: 'moonbat', scene: 'night', skill: .62,
+      say: 'Do leave the window open.', win: 'Is that the sun? I must fly.', lose: 'Just a nip. You hardly felt it.',
+      deck: ['bat1', 'bat2', 'bat3', 'bat4', 'bat5', 'bat3', 'bat5', 'owl2', 'owl3', 'cat2', 'cat5', 'spid2', 'spid5', 'angl3', 'bat4'] },
+    { id: 'marigold', lv: 8, name: 'King Marigold', title: 'thinks the sun follows him', c: 'sunmane', scene: 'meadow', skill: .62,
+      say: 'You may look at me, but only briefly.', win: 'A cloud. It was only a cloud.', lose: 'Naturally.',
+      deck: ['lion1', 'lion2', 'lion3', 'lion4', 'lion5', 'lion3', 'lion5', 'crow3', 'crow5', 'hart3', 'hart5', 'bee3', 'bee5', 'wyrm5', 'lion2'] },
+    { id: 'binder', lv: 9, name: 'The Binder', title: 'who sewed the book shut', c: 'bookwyrm', scene: 'night', skill: .72, boss: true,
       say: 'Every story in here ends the same way.', win: 'Then turn the page.', lose: 'The end.',
       deck: ['wyrm1', 'wyrm2', 'wyrm3', 'hart2', 'hart3', 'lion2', 'lion3', 'crow3', 'crow2', 'owl3', 'ram3', 'hare3', 'cran3', 'crab3', 'stum2'] },
-    { id: 'drinker', lv: 6, name: 'The Inkdrinker', title: 'who empties every page', c: 'lanternjaw', scene: 'harbour', skill: .65, hp: 20, boss: true,
+    { id: 'drinker', lv: 9, name: 'The Inkdrinker', title: 'who empties every page', c: 'lanternjaw', scene: 'harbour', skill: .72, boss: true,
       say: 'I can taste every word you have ever read.', win: 'Dry. All dry.', lose: 'Delicious.',
       deck: ['angl1', 'angl2', 'angl3', 'angl5', 'blot2', 'blot3', 'blot5', 'frog5', 'tusk3', 'tusk5', 'para3', 'para5', 'bat3', 'coil3', 'cat5'] },
-    { id: 'queen', lv: 6, name: 'The Paper Queen', title: 'who folds the world flat', c: 'thouscrane', scene: 'meadow', skill: .65, hp: 20, boss: true,
+    { id: 'queen', lv: 9, name: 'The Paper Queen', title: 'who folds the world flat', c: 'thouscrane', scene: 'meadow', skill: .72, boss: true,
       say: 'Stand still. This will only crease a little.', win: 'You found the seam.', lose: 'Flat, neat and quiet. Perfect.',
-      deck: ['cran2', 'cran3', 'cran4', 'cran5', 'goos3', 'goos5', 'kite3', 'kite5', 'mill3', 'mill5', 'drak4', 'drak5', 'fox5', 'moth5', 'stag3'] }
+      deck: ['cran2', 'cran3', 'cran4', 'cran5', 'goos3', 'goos5', 'kite3', 'kite5', 'mill3', 'mill5', 'drak4', 'drak5', 'fox5', 'moth5', 'cran1'] }
   ];
 
-  const LEVELS = 7;
+  const LEVELS = 10;
   const foes = lv => RIVALS.filter(r => r.lv === lv);
   const route = rnd => Array.from({ length: LEVELS }, (_, i) => { const a = foes(i); return a[Math.floor(rnd() * a.length)].id; });
   const DUN = {
@@ -418,6 +446,7 @@ const Sim = (() => {
   const DUNGEONS = [
     { name: 'Loose Pages', scene: 'meadow' }, { name: 'Candle Row', scene: 'kiln' }, { name: 'Hedge Maze', scene: 'meadow' },
     { name: 'Night Shelf', scene: 'night' }, { name: 'Paper Harbor', scene: 'harbour' }, { name: 'Mending Room', scene: 'kiln' },
+    { name: 'Toy Attic', scene: 'night' }, { name: 'Sunken Shelves', scene: 'harbour' }, { name: 'Thorn Gate', scene: 'meadow' },
     { name: 'The Last Page', scene: 'night' }
   ];
   const roll = (w, rnd) => { let x = rnd() * Object.values(w).reduce((a, b) => a + b, 0); for (const k in w) if ((x -= w[k]) < 0) return k; return Object.keys(w)[0]; };
@@ -440,6 +469,12 @@ const Sim = (() => {
       if (at < 0 || !up) break;
       d[at] = up;
     }
+    return pad(d, need(r.lv));
+  }
+  function pad(d, n) {
+    const own = d.map(i => byId[i]), copies = id => d.filter(x => x === id).length, near = c => own.some(o => o.c === c.c) ? 0 : own.some(o => o.ink === c.ink) ? 1 : 2;
+    const pool = CARDS.filter(c => c.r === 'C').map((c, i) => [c.id, near(c), (i * 37) % 101]).sort((x, y) => x[1] - y[1] || x[2] - y[2]).map(x => x[0]);
+    for (let k = 1; k <= RULES.copies && d.length < n; k++) for (const i of pool) if (d.length < n && copies(i) < k) d.push(i);
     return d;
   }
 
@@ -748,6 +783,6 @@ const Sim = (() => {
     });
   }
 
-  return { INKS, factor, matchup, RULES, STATUS, CARDS, byId, NAMES, RARITY, ECON, starter, pack, purse, need, base, owned, usable, known, choices, upgrade, gloss, polish, dice, reveal, rivalDeck, RIVALS, LEVELS, foes, route, DUN, DUNGEONS, dungeon, doors, loot, reward, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
+  return { INKS, factor, matchup, RULES, STATUS, CARDS, byId, NAMES, RARITY, ECON, starter, pack, purse, need, life, wits, base, owned, usable, known, choices, upgrade, gloss, polish, dice, reveal, rivalDeck, pad, RIVALS, LEVELS, foes, route, DUN, DUNGEONS, dungeon, doors, loot, reward, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

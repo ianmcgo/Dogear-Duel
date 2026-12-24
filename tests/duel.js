@@ -4,7 +4,7 @@ const s=async n=>{await p.screenshot({path:`/tmp/${tag}_${n}.jpg`,type:'jpeg',qu
 const box=()=>p.evaluate(()=>['#w0','#w1'].map(q=>{const r=document.querySelector(q).getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]}));
 await p.goto('http://localhost:8123/');await p.waitForFunction(()=>window.__qa);
 await p.evaluate(()=>{const v=__qa.save();v.set.music=v.set.sfx=0;v.seen=true;v.wins=9;v.live=true;v.stage=1;v.best=1;for(const c of Sim.CARDS)if(v.decks[0].length<20&&!v.own[c.id]){v.own[c.id]=1;v.decks[0].push(c.id)}__qa.arena.setSpeed(3)});
-await p.click('[data-begin]');await p.click('.menu [data-go=rivals]');await p.click('[data-duel]:not([disabled])');A(await p.$('.mn.off'));await ready();await p.waitForTimeout(700);
+await p.click('[data-begin]');await p.click('.menu [data-go=rivals]');await require('./walk.js')(p);A(await p.$('.mn.off'));await ready();await p.waitForTimeout(700);
 A(!await p.$('.mn.off'));A.equal(await p.$('.rd'),null);const size=await box();A.deepEqual(size[0],size[1]);
 const v=await p.evaluate(()=>{const d=__qa.save().duel.s;return d.p.map(x=>[x.roll,x.shown.length,x.hand.length])});A.equal((await p.$$('.rhand .fc')).length,v[1][1]);A.equal((await p.$$('.rhand .bk')).length,v[1][2]);A.equal((await p.$$('.hand .ear')).length,v[0][1]);await s('pick');
 await p.click('.rhand .fc');await p.waitForTimeout(250);await s('peek');await p.click('[data-close]');

@@ -388,3 +388,5 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid 
 @media(max-width:760px) and (max-height:645px){.sett .hint{display:none}.sett .two{margin-top:8px}}
 @media(max-width:350px){.sett{padding:9px 12px 12px}.sett h2{font-size:22px;margin-bottom:3px}.sett .set{font-size:15px;gap:2px 10px;grid-template-columns:1.5fr 1fr}.sett .fold{margin:6px 0}.sett .fold summary{min-height:42px}.sett .menu{margin-top:6px}}
 @media(max-height:500px) and (min-width:640px){.sett{width:min(96vw,800px);max-width:none;columns:2;column-gap:20px;padding:12px 18px 14px}.sett>*{break-inside:avoid}.sett h2{font-size:24px;margin-bottom:4px}.sett .howb{min-height:44px;margin:0 0 8px}.sett .hint{display:none}.sett .set{gap:4px 14px}.sett .fold{margin:0 0 8px}.sett .links{margin-top:0}.sett .menu{margin-top:10px}.sett:has(#f-news[open]){columns:1}.sett .news{max-height:calc(100svh - 270px)}}
+@media(min-width:1080px){.rivals{grid-template-columns:repeat(5,1fr)}.rv .bd{padding-inline:13px 10px}.rv h3{font-size:22px}}
+@media(max-width:760px){.rv .bd{padding-right:70px}.rv:has(.pay):not(.next) .bd{padding-right:12px}}
