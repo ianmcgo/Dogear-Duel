@@ -3,12 +3,13 @@ import { makeArena } from './arena.js';
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), modal = $('#modal'), fly = $('#fly');
 const { byId, base, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY, LEVELS } = Sim;
-const VERSION = 15;
+const VERSION = 16;
 const LINKS = [
   { name: 'Website', url: 'https://ianmcgo.github.io/website/' },
   { name: 'Patreon', url: 'https://www.patreon.com/cw/ianmcg' }
 ];
 const NEWS = [
+  { v: 16, date: 'December 24, 2026', did: ['New Fullscreen switch in Settings. Leave it on, and the game goes fullscreen again when you tap Start.', 'The vending machine stays the same size whichever pack or element you pick.'] },
   { v: 15, date: 'December 24, 2026', did: ['Element packs. Pick an element and get 1 sure card of it for 15 coins, 2 for 20, or all 3 for 25. Rarity and shiny odds are the same as in a mixed pack.', 'Buy up to 10 packs at once from the vending machine, and open all the cards together.', 'Turn cards over one at a time, or tap Reveal all.', 'Tap a card you have turned over to zoom in.', 'Cards have a proper card back now, in packs and in duels.', 'Card chests in dungeons show three cards face down. Pick one, and it turns over to show what you got. Then you see the two you missed.'] },
   { v: 14, date: 'December 24, 2026', did: ['Runs now go through dungeons. Each one is a new set of branching paths, and you can\'t see what is ahead.', 'Chests hold coins, scraps, or three cards to pick one from. Traps take coins or scraps, or make you shred a card from your deck.', 'A rival may block the way, and a guardian always waits at the end. Beat the guardian to clear the dungeon.', 'Full run: all seven dungeons in a row until you lose or quit. It pays the most, with fewer traps and fewer chests.', 'One dungeon: pick a single dungeon you have reached. It pays half, with more traps and more chests.', 'You need a full deck to enter a dungeon. Inside, you can fight with fewer cards or fill the gaps from the map.'] },
   { v: 13, date: 'December 24, 2026', did: ['14 new rivals. Each of the seven levels now has three, including three final bosses.', 'Every run picks one rival per level at random. The New run screen shows who is coming.', 'Each rival has their own kind of deck: rock walls, healing tea, kites that strike first, and more.'] },
@@ -649,9 +650,9 @@ function shop() {
 <div class="shop">${machine()}<div class="offer panel">
 <div class="kinds" role="group" aria-label="Kind of pack">${[0, 1, 2, 3].map(k => `<button data-kind="${k}" id="k-${k}" aria-pressed="${sure === k}"><b>${k ? `${k} sure` : 'Mixed'}</b><small>${!k && save.free ? `${save.free} free` : `${COIN}${ECON.price + ECON.sure * k}`}</small></button>`).join('')}</div>
 <div class="wants" role="group" aria-label="Element">${Object.keys(INKS).map(k => `<button data-want="${k}" id="e-${k}" aria-pressed="${sure > 0 && want === k}" aria-label="${INKS[k].name}">${Art.ink(k, 28)}</button>`).join('')}</div>
-<p class="what">${sure ? `<b>${sure === 3 ? `All 3 cards are ${INKS[want].name}.` : `${sure} of 3 cards ${sure > 1 ? 'are' : 'is'} ${INKS[want].name} for sure.`}</b>` : '<b>Three cards of any element.</b>'} Two commons, then an uncommon (4 in 5) or a rare (1 in 5).</p>
+<p class="what">${sure ? `<b>${sure === 3 ? `All 3 cards are ${INKS[want].name}.` : `${sure} of 3 cards ${sure > 1 ? 'are' : 'is'} ${INKS[want].name} for sure.`}</b>` : '<b>Three cards of any element.</b>'}<span>2 commons, 1 uncommon (80%) or rare (20%)</span></p>
 <div class="many"><span class="qty" role="group" aria-label="How many packs"><button data-qty="-1" id="q-less" aria-label="One pack less" ${ok && n > 1 ? '' : 'disabled'}>&minus;</button><b aria-live="polite">${n}</b><button data-qty="1" id="q-more" aria-label="One pack more" ${ok && n < most() ? '' : 'disabled'}>+</button><button data-qty="max" id="q-max" ${ok && n < most() ? '' : 'disabled'}>Max</button></span>
-<span class="hint">${shut ? 'Closed during a run.' : !ok ? `You need ${plural(short, 'more coin')}.` : need > 0 ? `You need ${plural(need, 'more card')} to fill a deck.` : gratis() ? '' : `You can afford ${Math.floor(save.bank / price())}.`}</span></div>
+<span class="hint">${shut ? 'Closed during a run.' : !ok ? `You need ${plural(short, 'more coin')}.` : need > 0 ? `You need ${plural(need, 'more card')} for a deck.` : gratis() ? '' : `You can afford ${Math.floor(save.bank / price())}.`}</span></div>
 <button class="btn go buy" data-buy id="buy" ${ok ? '' : 'disabled'}>${buyText(n)}</button></div></div></div></main>`);
   if (e) runOver(e);
 }
@@ -781,12 +782,29 @@ function how(next) {
 <div class="menu"><button class="btn go" ${next ? `data-duel="${next}"` : 'data-close'}>${next ? 'Start the duel' : 'Got it'}</button></div>`);
   if (!next) modal.dataset.back = 1;
 }
+const page = document.documentElement;
+const wide = () => document.fullscreenElement || document.webkitFullscreenElement;
+const canWide = () => !!(page.requestFullscreen || page.webkitRequestFullscreen) && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+let away = 0;
+async function goWide(on) {
+  if (!canWide() || !!wide() === on) return;
+  try { await (on ? (page.requestFullscreen || page.webkitRequestFullscreen).call(page, { navigationUI: 'hide' }) : (document.exitFullscreen || document.webkitExitFullscreen).call(document)); }
+  catch (e) { return false; }
+}
+function wideChanged() {
+  const box = $('#s-full');
+  if (box) box.checked = !!wide();
+  if (wide() || !save.set.full || Date.now() - away < 3000) return;
+  setTimeout(() => { if (!wide() && !document.hidden) { save.set.full = false; store(); } }, 300);
+}
+for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, wideChanged);
 function settings() {
   const s = save.set;
   open(`<h2>Settings</h2><button class="btn howb" data-go="how">How to play</button><div class="set">
 <label for="s-music">Music</label><input type="range" id="s-music" min="0" max="100" value="${s.music}">
 <label for="s-sfx">Sound effects</label><input type="range" id="s-sfx" min="0" max="100" value="${s.sfx}">
 <label for="s-speed">Duel speed</label><select id="s-speed">${[[.75, 'Slow'], [1, 'Normal'], [1.6, 'Fast'], [2.6, 'Very fast']].map(([v, t]) => `<option value="${v}" ${+s.speed === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+${canWide() ? `<label for="s-full">Fullscreen</label><input type="checkbox" id="s-full" ${wide() ? 'checked' : ''}>` : ''}
 <label for="s-calm">Less motion</label><input type="checkbox" id="s-calm" ${s.calm ? 'checked' : ''}>
 <label for="s-all">Practice with every card and rival</label><input type="checkbox" id="s-all" ${save.all ? 'checked' : ''} ${screen === 'duel' ? 'disabled' : ''}></div>
 <p style="margin:16px 0 0;font-size:15px;color:var(--soft)">Your game saves itself in this browser. Save it to a file to keep a copy or move it to another device.</p>
@@ -833,7 +851,7 @@ function readSave(j) {
   found(n, plainIds(x.dex), plainIds(x.shiny)); n.box = num(x.box, 0, BOXMAX); n.hold = ids(x.hold, n.box) ? [...x.hold] : []; oneDeck(n, x); n.decks.length = 1; if (!decksOk(n)) n.cur = 0; if (n.duel) n.duel.d = 0; setRoute(n, x);
   n.mode = x.mode === 'solo' ? 'solo' : 'run'; n.beat = num(x.beat, 0, LEVELS, n.live ? n.stage : 0); n.dun = n.live ? goodDun(x.dun, n.stage) : null;
   const s = x.set || {}, vol = (v, or) => num(v, 0, 100, or);
-  n.set = { music: vol(s.music, save.set.music), sfx: vol(s.sfx, save.set.sfx), speed: [.75, 1, 1.6, 2.6].includes(+s.speed) ? +s.speed : 1, calm: s.calm === true, ...(Object.hasOwn(SORTS, s.sort) ? { sort: s.sort } : {}) };
+  n.set = { music: vol(s.music, save.set.music), sfx: vol(s.sfx, save.set.sfx), speed: [.75, 1, 1.6, 2.6].includes(+s.speed) ? +s.speed : 1, calm: s.calm === true, ...(save.set.full ? { full: true } : {}), ...(Object.hasOwn(SORTS, s.sort) ? { sort: s.sort } : {}) };
   return n;
 }
 let saver = null;
@@ -1282,6 +1300,8 @@ function route(t) {
 document.addEventListener('click', e => {
   Sound.wake();
   const t = e.target.closest('button');
+  if (e.target.closest('a') || t && ('import' in t.dataset || 'refresh' in t.dataset)) away = Date.now();
+  else if (t && !t.disabled && save.set.full && !wide()) goWide(true);
   if (t && !t.disabled) return route(t);
   if (e.target === modal && modal.innerHTML) close();
 });
@@ -1291,6 +1311,11 @@ document.addEventListener('input', e => {
   else if (id === 's-sfx') s.sfx = +e.target.value;
   else if (id === 's-speed') s.speed = +e.target.value;
   else if (id === 's-calm') s.calm = e.target.checked;
+  else if (id === 's-full') {
+    const on = e.target.checked, box = e.target;
+    s.full = on; store();
+    return void goWide(on).then(r => { if (r === false && on) { s.full = false; box.checked = false; store(); toast("Your browser didn't allow fullscreen."); } });
+  }
   else if (id === 's-all') { save.all = e.target.checked; if (!save.all || !decksOk(save)) save.cur = 0; }
   else return;
   apply(); store();

@@ -377,3 +377,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid 
 .pull.miss{opacity:.62}.pull.miss .card{scale:.92}.pull.got .stock{outline:.35em solid #2d6b3f;outline-offset:.2em}.found{min-height:1.5em}.turn[disabled]{opacity:1}
 @media(max-width:360px){.vend .offer .buy{font-size:16px;white-space:nowrap;padding-inline:6px}}
 .offer .buy{white-space:nowrap}@media(min-width:761px){.offer .buy{font-size:21px;padding-inline:10px}}
+.offer .what{white-space:nowrap}.what b,.what span{display:block}
+@media(max-width:760px){.vend .offer .what{font-size:min(3.9vw,16px)}.vend .offer .buy{white-space:nowrap;font-size:min(4.7vw,20px);padding-inline:4px}.many{height:44px}}
+@media(max-width:350px){.vend .offer .what{font-size:3.75vw}}
