@@ -37,3 +37,6 @@ r=play('para5','tusk2',{b:1});A(r.L.some(e=>e.k==='form'&&e.z==='GGGG'));A.equal
 r=play('tin4','tusk2',{torn:['a','b','c','d','e']});A(r.L.some(e=>e.k==='buff'&&e.what==='bite'&&e.n===2));console.log('new abilities ok')}
 
 {A.equal(S.RIVALS.length,21);const seen=new Set;for(let l=0;l<S.LEVELS;l++)A.equal(S.foes(l).length,3);for(let i=0;i<300;i++){const r=S.route(rnd);A.equal(r.length,7);r.forEach((id,l)=>{A.equal(S.RIVALS.find(x=>x.id===id).lv,l);seen.add(id)})}A.equal(seen.size,21);A(S.RIVALS.every(r=>S.CARDS.some(c=>c.c===r.c)));console.log('rivals ok')}
+{const seen={run:{},solo:{}};for(const m of ['run','solo'])for(let i=0;i<4000;i++){const d={...S.dungeon(m,rnd),at:[]};A.equal(d.rooms.length,4);while(d.at.length<4){const o=S.doors(d);A(o.length>=1&&o.every(c=>c>=0&&c<3));const c=o[Math.floor(rnd()*o.length)],k=d.rooms[d.at.length][c];seen[m][k]=(seen[m][k]||0)+1;d.at.push(c)}A.equal(S.doors(d).length,0)}
+const part=(m,ks)=>[...ks].reduce((n,k)=>n+seen[m][k],0)/16000;A(part('solo','csk')>part('run','csk')+.05);A(part('solo','ghx')>part('run','ghx')+.05);
+for(let l=0;l<7;l++){A(S.reward(l,0,'solo')<S.reward(l,0,'run'));A(S.reward(l,0,'run',true)<S.reward(l,0,'run'));for(const k of 'csgh')for(const m of ['run','solo'])for(let i=0;i<50;i++)A(S.loot(k,l,m,rnd)>=1)}console.log('dungeons ok')}

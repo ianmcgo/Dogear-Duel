@@ -405,6 +405,28 @@ const Sim = (() => {
   const LEVELS = 7;
   const foes = lv => RIVALS.filter(r => r.lv === lv);
   const route = rnd => Array.from({ length: LEVELS }, (_, i) => { const a = foes(i); return a[Math.floor(rnd() * a.length)].id; });
+  const DUN = {
+    rows: 4, cols: 3, choose: 3,
+    run: { chest: .3, trap: .17, fight: .15, pay: 1, mid: .5, c: [10, 4], s: [2, 4], g: [5, 2], h: [1, 2] },
+    solo: { chest: .42, trap: .36, fight: .18, pay: .5, mid: .25, c: [6, 2], s: [1, 3], g: [8, 3], h: [1, 3] }
+  };
+  const DUNGEONS = [
+    { name: 'Loose Pages', scene: 'meadow' }, { name: 'Candle Row', scene: 'kiln' }, { name: 'Hedge Maze', scene: 'meadow' },
+    { name: 'Night Shelf', scene: 'night' }, { name: 'Paper Harbor', scene: 'harbour' }, { name: 'Mending Room', scene: 'kiln' },
+    { name: 'The Last Page', scene: 'night' }
+  ];
+  const roll = (w, rnd) => { let x = rnd() * Object.values(w).reduce((a, b) => a + b, 0); for (const k in w) if ((x -= w[k]) < 0) return k; return Object.keys(w)[0]; };
+  const room = (m, rnd) => { const x = rnd(); return x < m.chest ? roll({ c: 40, s: 25, k: 35 }, rnd) : x < m.chest + m.trap ? roll({ g: 35, h: 25, x: 40 }, rnd) : x < m.chest + m.trap + m.fight ? 'f' : 'e'; };
+  const dungeon = (mode, rnd) => ({
+    rooms: Array.from({ length: DUN.rows }, () => Array.from({ length: DUN.cols }, () => room(DUN[mode], rnd)).join('')),
+    links: Array.from({ length: DUN.rows - 1 }, () => { const cut = rnd(); return ['01', cut < .25 ? '01' : cut < .5 ? '12' : cut < .7 ? '02' : '012', '12']; })
+  });
+  const doors = d => d.at.length === 0 ? [0, 1, 2] : d.at.length >= DUN.rows ? [] : [...d.links[d.at.length - 1][d.at[d.at.length - 1]]].map(Number);
+  const loot = (k, lv, mode, rnd) => {
+    const [a, b] = DUN[mode][k];
+    return 'cg'.includes(k) ? Math.round((a + b * lv) * (.8 + rnd() * .4)) : a + Math.floor(rnd() * (b - a + 1));
+  };
+  const reward = (lv, volume, mode, mid) => Math.round(purse(lv, volume) * DUN[mode][mid ? 'mid' : 'pay']);
   function rivalDeck(r, volume) {
     const d = r.deck.slice(), n = id => d.filter(x => x === id).length;
     const best = [...new Set(d)].filter(i => byId[i].r === 'R').concat([...new Set(d)].filter(i => byId[i].r === 'U'));
@@ -435,7 +457,7 @@ const Sim = (() => {
   }
   function create({ seed = 1, a, b, hpA = RULES.hp, hpB = RULES.hp }) {
     const s = { rng: seed | 0, round: 1, over: null, p: [side(a, hpA), side(b, hpB)] };
-    for (const p of s.p) { shuffle(s, p.deck); while (p.hand.length < RULES.hand) draw(s, p); }
+    for (const p of s.p) { shuffle(s, p.deck); while (p.hand.length < RULES.hand && p.deck.length) draw(s, p); }
     reveal(s);
     return s;
   }
@@ -721,6 +743,6 @@ const Sim = (() => {
     });
   }
 
-  return { INKS, factor, matchup, RULES, STATUS, CARDS, byId, NAMES, RARITY, ECON, starter, pack, purse, need, base, owned, usable, known, choices, upgrade, gloss, polish, dice, reveal, rivalDeck, RIVALS, LEVELS, foes, route, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
+  return { INKS, factor, matchup, RULES, STATUS, CARDS, byId, NAMES, RARITY, ECON, starter, pack, purse, need, base, owned, usable, known, choices, upgrade, gloss, polish, dice, reveal, rivalDeck, RIVALS, LEVELS, foes, route, DUN, DUNGEONS, dungeon, doors, loot, reward, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

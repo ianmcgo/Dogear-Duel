@@ -5,7 +5,7 @@ if(process.env.FLAT)await p.addInitScript(()=>{const g=HTMLCanvasElement.prototy
 p.on('pageerror',e=>console.log('ERR',e.message,e.stack?.split('\n')[1]));p.on('console',m=>m.type()=='error'&&console.log(m.text().slice(0,200)));
 const s=n=>p.screenshot({path:`/tmp/f_${tag}_${n}.jpg`,type:'jpeg',quality:80}),S=()=>p.evaluate(()=>__qa.save()),n=o=>Object.values(o).reduce((a,b)=>a+b,0);
 await p.goto('http://localhost:8123/');await p.waitForFunction(()=>window.__qa);await p.evaluate(()=>{__qa.save().seen=true});
-await p.click('[data-begin]');await p.click('[data-go=rivals]');await p.click('.rv.next');
+await p.click('[data-begin]');await p.click('[data-go=rivals]');await require('./walk.js')(p);
 let rounds=0,shots=0,reloaded=false,won=false,before=await S();const t0=Date.now();
 while(Date.now()-t0<+sec*1000){
  const q=await p.evaluate(()=>({...__qa.state(),m:!!document.querySelector('.res')}));if(q.m){won=true;break}

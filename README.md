@@ -4,14 +4,18 @@ A single-player card battle game played inside a pop-up storybook. It runs in th
 
 ## How a run works
 
-- You start with 15 random common cards and climb through seven rivals. `RIVALS` holds three per level (`lv`), and `Sim.route` picks one of each for a run, kept in `save.route`.
+- You start with 15 random common cards and go through up to seven dungeons, each guarded by a rival.
+- A dungeon (`Sim.dungeon`) is four rows of three rooms with random links. Rooms hold chests (coins, scraps, pick 1 of 3 cards), traps (lose coins, lose scraps, shred a deck card), a rival, or nothing. The player only sees a room after entering it. The state is `save.dun`, and `save.dun.now` is the event waiting for an answer, so a reload can't undo a trap.
+- `save.mode` is `run` (all seven in a row) or `solo` (one dungeon). `Sim.DUN` holds the chances and rewards for both. Solo pays half and has more traps and chests. A dungeon opens for solo once the one before it is cleared.
+- You need a full deck to enter a dungeon. Inside you can fight with fewer cards.
+- Seven levels have three rivals each. `RIVALS` holds three per level (`lv`), and `Sim.route` picks one of each for a run, kept in `save.route`.
 - In each clash, the card that costs its owner more HP is shredded for good, from the deck and the collection. If the damage is equal, both sides roll dice to save their card.
 - A duelist with no HP or no cards left loses.
 - Each win pays coins straight into the bank. Losing a duel ends the run and pays nothing for that duel.
-- The first rival needs a 15-card deck and each later rival needs 5 more, up to 45 (`RULES.grow`, `Sim.need`).
+- The first dungeon needs a 15-card deck and each later one needs 5 more, up to 45 (`RULES.grow`, `Sim.need`).
 - The deck is locked during a run. Between duels, fill it with cards picked from the reserve box, or with random cards from the collection. Between runs, the vending machine sells packs of two commons and one uncommon (4 in 5) or rare (1 in 5) for coins. A deck holds up to 3 copies of a card.
 - Shred duplicates in the collection for scraps: 1 for a common, 2 for an uncommon, 3 for a rare. Spend 3 scraps to improve a random stat on one copy, or 5 to add a random ability. A copy takes 3 upgrades, one of them an ability, and is named after them, like "Hop In of Power 2 and Speed".
-- If you don't have enough cards for the next rival, the run ends. If you can't make the first 15-card deck, you get 5 free packs.
+- If you don't have enough cards for the next dungeon, the run ends. If you can't make the first 15-card deck, you get 5 free packs.
 - You have one active deck. A reserve box costs 10 coins and holds 3 cards. Each extra space costs 15 coins, then 20, then 25, and so on. Pack both between runs.
 
 Prices and payouts are in `ECON` in `sim.js`. Set `packsMidRun` to `true` to let the vending machine open during a run.

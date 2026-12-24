@@ -3,12 +3,13 @@ import { makeArena } from './arena.js';
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), modal = $('#modal'), fly = $('#fly');
 const { byId, base, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY, LEVELS } = Sim;
-const VERSION = 13;
+const VERSION = 14;
 const LINKS = [
   { name: 'Website', url: 'https://ianmcgo.github.io/website/' },
   { name: 'Patreon', url: 'https://www.patreon.com/cw/ianmcg' }
 ];
 const NEWS = [
+  { v: 14, date: 'December 24, 2026', did: ['Runs now go through dungeons. Each one is a new set of branching paths, and you can\'t see what is ahead.', 'Chests hold coins, scraps, or three cards to pick one from. Traps take coins or scraps, or make you shred a card from your deck.', 'A rival may block the way, and a guardian always waits at the end. Beat the guardian to clear the dungeon.', 'Full run: all seven dungeons in a row until you lose or quit. It pays the most, with fewer traps and fewer chests.', 'One dungeon: pick a single dungeon you have reached. It pays half, with more traps and more chests.', 'You need a full deck to enter a dungeon. Inside, you can fight with fewer cards or fill the gaps from the map.'] },
   { v: 13, date: 'December 24, 2026', did: ['14 new rivals. Each of the seven levels now has three, including three final bosses.', 'Every run picks one rival per level at random. The New run screen shows who is coming.', 'Each rival has their own kind of deck: rock walls, healing tea, kites that strike first, and more.'] },
   { v: 12, date: 'December 24, 2026', did: ['104 new cards, for 200 in all. Every element now has 25.', 'Eight new creatures: Cinderfox, Parasol Jelly, Mossbear, Moonbat, Ribbondrake, Bouldillo, Glowbee and Tin Toy.', 'Every older creature has two new cards with new colors.', 'New abilities: protect a card from the shredder, match the rival\'s Bite, turn every row into a guard, and hit harder for each card you have lost.', 'The Card Dex counts all 200 cards, so your percent goes down until you find the new ones.', 'The Collection and Card Dex can show just your commons, uncommons or rares.'] },
   { v: 11, date: 'December 24, 2026', did: ['You keep the coins from every win right away. If you lose, the run ends and you only miss the coins for that duel.', 'Each rival needs a bigger deck: 15 cards for the first, then 5 more each time, up to 45 for the last.', 'Rivals have less HP and play a little worse, and wins pay more.', 'If you don\'t have enough cards for the next rival, the run ends. You only get 5 free packs when you can\'t make a deck for the first rival.', 'New players can play a short tutorial or skip it. You can play it any time from Settings, under How to play.', 'If you had coins from a run in progress, they are in your bank now.'] },
@@ -29,12 +30,12 @@ const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e
 const old = read('dogear.v1');
 const newBook = (keep = {}) => {
   const d = Sim.starter(rnd);
-  return { v: 2, own: Object.fromEntries(d.map(i => [i, 1])), bank: 0, scraps: 0, run: 0, won: 0, home: [], route: Sim.route(rnd), live: false, stage: 0, vol: 0, best: 0, free: 0, runs: 0, clears: 0, wins: 0, losses: 0, packs: 0, decks: [d], pdecks: [d.slice(), [], []], box: 0, hold: [], dex: d.slice(), shiny: [], cur: 0, fresh: [], seen: false, all: false, duel: null, pduel: null, ...keep };
+  return { v: 2, own: Object.fromEntries(d.map(i => [i, 1])), bank: 0, scraps: 0, run: 0, won: 0, home: [], route: Sim.route(rnd), live: false, stage: 0, mode: 'run', dun: null, beat: 0, vol: 0, best: 0, free: 0, runs: 0, clears: 0, wins: 0, losses: 0, packs: 0, decks: [d], pdecks: [d.slice(), [], []], box: 0, hold: [], dex: d.slice(), shiny: [], cur: 0, fresh: [], seen: false, all: false, duel: null, pduel: null, ...keep };
 };
 let save = newBook({ set: { music: 55, sfx: 80, speed: 1, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, ...old?.set } });
 const kept = read(KEY);
 if (kept?.v === 2) JSON.stringify(kept).match(/[a-z]+\d-\w+/g)?.forEach(Sim.known);
-if (kept?.v === 2) { save = { ...save, ...kept, set: { ...save.set, ...kept.set } }; payUp(save); }
+if (kept?.v === 2) { save = { ...save, ...kept, beat: kept.beat ?? (kept.live ? kept.stage : 0), set: { ...save.set, ...kept.set } }; payUp(save); }
 function payUp(b) { if (b.run > 0) { b.bank += b.run; b.won = (b.won || 0) + b.run; } b.run = 0; b.won = b.won || 0; return b; }
 function oneDeck(b, kept) {
   if (Number.isInteger(kept?.box)) { if (!b.all) b.cur = 0; return b; }
@@ -87,19 +88,23 @@ const reach = () => legal() + 3 * (save.free + Math.floor(save.bank / ECON.price
 const canShop = () => ECON.packsMidRun || !save.live;
 const between = () => !save.all && save.live && !save.duel;
 const locked = () => !save.all && save.live;
-const canEnd = () => between() && save.stage > 0;
+const canEnd = () => between() && !save.dun && (save.stage > 0 || save.mode === 'solo');
+const solo = () => save.live && save.mode === 'solo';
+const volume = () => solo() ? 0 : save.vol;
+const place = () => Sim.DUNGEONS[save.stage];
 function endRun(why) {
-  const e = { why, at: save.stage, coins: save.won, left: legal(), need: cap(), pity: 0 };
+  const e = { why, at: save.beat, coins: save.won, left: legal(), need: cap(), pity: 0, inside: !!save.dun, solo: solo(), name: place()?.name };
   const run = save.decks[0], home = [];
   for (const i of [...save.home, ...run]) if (home.length < RULES.deck && inDeck(home, i) < inDeck(run, i)) home.push(i);
   save.decks[0] = home; save.home = [];
-  save.won = 0; save.live = false; save.duel = null; save.stage = 0; save.runs++; save.route = Sim.route(rnd);
-  if (why === 'clear') { save.vol++; save.clears++; } else if (why === 'lost') save.vol = 0;
+  save.won = 0; save.live = false; save.duel = null; save.dun = null; save.beat = 0; save.stage = 0; save.runs++; save.route = Sim.route(rnd);
+  if (why === 'clear') { save.vol++; save.clears++; } else if (why === 'lost' && !e.solo) save.vol = 0;
   if (e.left < RULES.deck) { e.pity = ECON.pity; save.free += ECON.pity; }
   store();
   return e;
 }
 function checkRun() {
+  if (!save.all && !save.duel && save.live && save.dun) return deck().length || loose().length || save.hold.length ? null : endRun('short');
   if (save.all || save.duel || (save.live ? legal() : reach()) >= cap()) return null;
   if (save.live) return endRun('short');
   while (reach() < RULES.deck) save.free++;
@@ -210,6 +215,10 @@ ${begun ? `<div class="foot2">${purseTag()}<nav class="menu"><button class="btn 
 
 const portrait = c => Object.keys(byId).find(k => byId[k].c === c);
 const kin = r => Object.keys(INKS).filter(k => r.deck.filter(i => byId[i].ink === k).length > 3);
+const face1 = (r, scene = r.scene) => `<div class="sc" style="background:${Art.SCENES[scene].sky};--g:${Art.SCENES[scene].page}"><img alt="" data-art="${portrait(r.c)}"></div>`;
+const elems = r => `<span class="els" aria-label="${kin(r).map(k => INKS[k].name).join(' and ')} cards">${kin(r).map(k => Art.ink(k, 22)).join('')}</span>`;
+let mode = 'run';
+const onward = () => save.all ? rivals() : save.duel ? GO.resume() : save.dun ? map() : solo() ? enter() : rivals();
 function rivals() {
   const e = checkRun();
   if (!save.all && !save.duel && !e) {
@@ -221,37 +230,178 @@ function rivals() {
   }
   screen = 'rivals'; parade++;
   Sound.play('title');
-  const full = decks().map((d, i) => i).filter(i => ready(decks()[i]));
-  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>${save.all ? 'Practice' : save.vol ? `Volume ${save.vol + 1}` : 'The climb'}</h2>${canEnd() ? '<button class="btn" data-end>End run</button>' : ''}<button class="btn" data-go="title">Main menu</button></div>
-<p class="note">${save.all ? 'Every card and rival is open. Nothing here is won or lost.' : `Beat all seven in one run. Each run picks new ones, and each one needs a deck ${RULES.grow} cards bigger than the last. You keep the coins from every win.${save.vol ? ` Rivals have ${save.vol * 4} more HP and rarer cards, and pay more.` : ''}`}</p>
+  const full = decks().map((d, i) => i).filter(i => ready(decks()[i])), one = !save.all && !save.live && mode === 'solo';
+  const list = save.all ? RIVALS.map(r => `<button class="rv panel" data-duel="${r.id}">${face1(r)}<div class="bd"><h3>${r.name} ${elems(r)}</h3><p>${r.title}, ${r.hp + save.vol * 4} HP</p></div></button>`)
+    : save.route.map(rivalOf).map((r, i) => {
+      const D = Sim.DUNGEONS[i], open = i <= save.best, on = one ? open : i === save.stage, done = !one && i < save.stage, vol = one ? 0 : save.vol;
+      return `<button class="rv panel ${on && !one ? 'next' : ''}" data-enter="${one ? i : 'run'}" ${on ? '' : 'disabled'}>${face1(r, D.scene)}<div class="bd"><h3>${D.name}</h3><p>${r.name}, ${r.hp + vol * 4} HP ${elems(r)}</p><p>${Sim.need(i)}-card deck</p>${done ? '' : `<p class="pay">${one && !open ? `Clear ${Sim.DUNGEONS[i - 1].name} first` : `Pays ${coins(Sim.reward(i, vol, one ? 'solo' : 'run'))}`}</p>`}</div>${done ? '<span class="dn">Cleared</span>' : on && !one ? '<span class="dn up">Enter</span>' : ''}</button>`;
+    });
+  html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>${save.all ? 'Practice' : save.live ? 'Full run' : 'New run'}</h2>${canEnd() ? '<button class="btn" data-end>End run</button>' : ''}<button class="btn" data-go="title">Main menu</button></div>
+${save.all || save.live ? '' : `<div class="tabs2" role="group" aria-label="Kind of run">${[['run', 'Full run'], ['solo', 'One dungeon']].map(([k, t]) => `<button class="chip" id="m-${k}" data-mode="${k}" aria-pressed="${mode === k}">${t}</button>`).join('')}</div>`}
+<p class="note">${save.all ? 'Every card and rival is open. Nothing here is won or lost.' : one ? 'Pick one dungeon. It pays half, with more traps and more chests.' : `All seven in a row, until you lose or quit. Pays the most, with fewer traps and fewer chests.${save.vol ? ` Volume ${save.vol + 1}: rivals have ${save.vol * 4} more HP and rarer cards, and pay more.` : ''}`}</p>
 ${save.all && full.length > 1 && !save[slot()] ? `<div class="filt pickd" role="group" aria-label="Deck to use">${full.map(i => `<button class="chip" id="slot-${i}" data-slot="${i}" aria-pressed="${save.cur === i}">Deck ${i + 1}</button>`).join('')}</div>` : ''}
-<div class="rivals">${(save.all ? RIVALS : save.route.map(rivalOf)).map(r => {
-    const i = r.lv, on = save.all || i === save.stage, S = Art.SCENES[r.scene], done = !save.all && i < save.stage;
-    return `<button class="rv panel ${on && !save.all ? 'next' : ''}" data-duel="${r.id}" ${on ? '' : 'disabled'}><div class="sc" style="background:${S.sky};--g:${S.page}"><img alt="" data-art="${portrait(r.c)}"></div><div class="bd"><h3>${r.name} <span class="els" aria-label="${kin(r).map(k => INKS[k].name).join(' and ')} cards">${kin(r).map(k => Art.ink(k, 22)).join('')}</span></h3><p>${r.title}, ${r.hp + save.vol * 4} HP</p>${save.all ? '' : `<p>${Sim.need(i)}-card deck</p>`}${done || save.all ? '' : `<p class="pay">Pays ${coins(Sim.purse(i, save.vol))}</p>`}</div>${done ? '<span class="dn">Beaten</span>' : on && !save.all ? `<span class="dn up">${save.duel ? 'Resume' : 'Up next'}</span>` : ''}</button>`;
-  }).join('')}</div></div></main>`);
+<div class="rivals">${list.join('')}</div></div></main>`);
   $('.rv.next')?.scrollIntoView({ block: 'nearest' });
   if (e) runOver(e);
 }
+function enter(to = '') {
+  modal.innerHTML = '';
+  if (save.all) return rivals();
+  if (save.duel || save.dun) return onward();
+  if (!save.live) {
+    const lv = to === 'run' || to === '' ? 0 : +to;
+    if (lv > save.best || !(lv in Sim.DUNGEONS)) return rivals();
+    if (!ready(deck()) || legal() < RULES.deck) return rivals();
+    if (legal() < Sim.need(lv)) return toast(`${Sim.DUNGEONS[lv].name} needs ${Sim.need(lv)} cards. You have ${legal()} you can use.`);
+    Object.assign(save, { home: deck().slice(), live: true, mode: to === 'run' || to === '' ? 'run' : 'solo', stage: lv, beat: 0, won: 0 });
+    store();
+  }
+  const e = checkRun();
+  if (e) { rivals(); return runOver(e); }
+  if (!ready(deck())) return refill();
+  save.dun = { ...Sim.dungeon(save.mode, rnd), at: [], fought: false, now: null };
+  store(); Sound.fx('good'); map();
+}
+const TRAP = '<path d="M4 30 Q20 44 36 30 L33 24 L28 30 L24 23 L20 30 L16 23 L12 30 L7 24Z" fill="#5a4a5a" stroke="#fffaf0" stroke-width="2" stroke-linejoin="round" paint-order="stroke"/><path d="M4 12 Q20 -2 36 12 L33 18 L28 12 L24 19 L20 12 L16 19 L12 12 L7 18Z" fill="#d8432b" stroke="#fffaf0" stroke-width="2" stroke-linejoin="round" paint-order="stroke"/>';
+const DUEL = '<path d="M3 6 L19 20 L3 34Z" fill="#d8432b" stroke="#fffaf0" stroke-width="2.500" stroke-linejoin="round" paint-order="stroke"/><path d="M37 6 L21 20 L37 34Z" fill="#1f6f8f" stroke="#fffaf0" stroke-width="2.500" stroke-linejoin="round" paint-order="stroke"/>';
+const STEPS = '<path d="M14 23 C9 23 8 16 11 11 C14 7 18 10 18 15 C18 20 17 23 14 23Z M11 26 H17 V29 Q14 32 11 29Z M27 30 C22 30 21 23 24 18 C27 14 31 17 31 22 C31 27 30 30 27 30Z M24 33 H30 V35 Q27 38 24 35Z" fill="#8b7f8b"/>';
+const PICKS = '<rect x="7" y="9" width="17" height="24" rx="3" fill="#7a55b3" stroke="#fffaf0" stroke-width="2.500" transform="rotate(-9 15 21)"/><rect x="16" y="8" width="17" height="24" rx="3" fill="#f2b632" stroke="#fffaf0" stroke-width="2.500" transform="rotate(8 24 20)"/><path d="M25 13 L30 20 L24 27 L19 19Z" fill="#fffaf0"/>';
+const chest = open => `<svg class="chest" viewBox="0 0 120 104" aria-hidden="true"><ellipse cx="60" cy="97" rx="52" ry="6" fill="#2b2230" opacity=".18"/>${open ? '<path d="M14 40 L24 10 Q26 5 32 5 H88 Q94 5 96 10 L106 40Z" fill="#7d3f1d"/><path d="M24 36 L31 14 H89 L96 36Z" fill="#4b2413"/><path d="M60 -2 L66 22 L88 12 L76 32 H44 L32 12 L54 22Z" fill="#ffd45e"/><ellipse cx="60" cy="42" rx="44" ry="10" fill="#f2b632"/>' : '<path d="M12 44 V28 Q12 12 28 12 H92 Q108 12 108 28 V44Z" fill="#a85a2a"/><path d="M12 32 H108 V44 H12Z" fill="#8a4520"/>'}<path d="M10 44 H110 V88 Q110 95 103 95 H17 Q10 95 10 88Z" fill="#a85a2a"/><path d="M10 44 H110 V56 H10Z" fill="#c9783c"/><path d="M22 44 H34 V95 H22Z M86 44 H98 V95 H86Z" fill="#f2b632"/><path d="M50 44 H70 V64 Q60 74 50 64Z" fill="#f2b632"/><circle cx="60" cy="56" r="4.500" fill="#4b2413"/></svg>`;
+const ico = k => k === 'c' ? COIN : k === 's' ? SCRAP : `<svg viewBox="0 0 40 40" aria-hidden="true">${k === 'k' ? PICKS : k === 'f' ? DUEL : k === 'e' ? STEPS : TRAP}</svg>`;
+const ROOM = { c: 'Coins', s: 'Scraps', k: 'Card chest', g: 'Trap', h: 'Trap', x: 'Trap', f: 'Rival', e: 'Empty' };
+const QUIET = ['Nothing here but dust.', 'A blank page. You catch your breath.', 'Someone was here. They left crumbs.', 'Only the sound of pages turning.'];
+function map() {
+  if (save.all || !save.dun) return rivals();
+  if (save.duel) return GO.resume();
+  const over = checkRun();
+  if (over) { rivals(); return runOver(over); }
+  screen = 'map'; parade++; duel = null;
+  Sound.play('title');
+  const d = save.dun, n = d.at.length, D = place(), boss = foe(save.stage), S = Art.SCENES[D.scene], gap = cap() - deck().length, ways = d.now ? [] : Sim.doors(d), end = n === Sim.DUN.rows && (!d.now || d.now.k === 'end');
+  const X = [18, 50, 82], Y = i => 81 - i * 18, here = n ? [X[d.at[n - 1]], Y(n - 1)] : [50, 97];
+  const line = (a, b, c) => `<path class="${c}" d="M${a[0]} ${a[1]} L${b[0]} ${b[1]}"/>`, trail = [[50, 97], ...d.at.map((c, i) => [X[c], Y(i)])];
+  html(app, `<main class="page map" style="--sky:${S.sky};--g:${S.page}"><div class="wrap"><div class="hd solo"><h2>${D.name}</h2><button class="btn" data-go="title">Main menu</button></div>
+<div class="trail" role="group" aria-label="Paths"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${trail.slice(1).map((p, i) => line(trail[i], p, 'been')).join('')}${ways.map(c => line(here, [X[c], Y(n)], 'may')).join('')}${end ? line(here, [50, 9], 'may') : ''}</svg>
+<button class="gate panel ${end ? 'way' : ''}" style="left:50%;top:9%" data-face id="gate" ${end ? '' : 'disabled'}>${face1(boss, D.scene)}<span><b>${boss.name}</b><small>${boss.hp + volume() * 4} HP, pays ${coins(Sim.reward(save.stage, volume(), save.mode))}</small></span></button>
+${d.rooms.map((r, i) => [0, 1, 2].map(c => {
+    const at = `style="left:${X[c]}%;top:${Y(i)}%"`, k = r[c];
+    if (d.at[i] === c) return `<span class="spot been ${i === n - 1 ? 'here' : ''}" ${at} role="img" aria-label="${ROOM[k]}${i === n - 1 ? ', you are here' : ''}">${ico(k)}</span>`;
+    return i === n && ways.includes(c) ? `<button class="spot way" ${at} data-step="${c}" id="w-${c}" aria-label="Take the ${['left', 'middle', 'right'][c]} path">?</button>` : `<i class="spot fog" ${at}></i>`;
+  }).join('')).join('')}
+<span class="spot start ${n ? '' : 'here'}" style="left:50%;top:97%" role="img" aria-label="Entrance"></span></div>
+<div class="under panel"><p><b>${end ? `${boss.name} guards the way out.` : n ? 'Pick your next path.' : 'Pick a path.'}</b><span>Deck ${deck().length} of ${cap()}</span></p><div class="two">${end ? `<button class="btn go" data-face id="fight">Fight ${boss.name}</button>` : ''}${gap > 0 ? '<button class="btn" data-go="refill" id="fillup">Fill deck</button>' : ''}<button class="btn" data-go="deck">Collection</button></div></div></div></main>`);
+  if (d.now && d.now.k !== 'end') event();
+}
+function step(c) {
+  const d = save.dun;
+  if (save.all || !d || d.now || !Sim.doors(d).includes(c)) return click('no');
+  const row = d.at.length, has = id => save.own[id] > 0;
+  let k = d.rooms[row][c];
+  if (k === 'f' && d.fought) k = 'e';
+  if (k === 'x' && deck().length < 2) k = 'e';
+  if (k === 'g' && !save.bank) k = save.scraps ? 'h' : 'e';
+  if (k === 'h' && !save.scraps) k = save.bank ? 'g' : 'e';
+  d.rooms[row] = d.rooms[row].slice(0, c) + k + d.rooms[row].slice(c + 1);
+  d.at.push(c);
+  const e = d.now = { k };
+  if ('csgh'.includes(k)) e.n = Sim.loot(k, save.stage, save.mode, rnd);
+  if (k === 'c') { save.bank += e.n; save.won += e.n; }
+  if (k === 's') save.scraps += e.n;
+  if (k === 'g') { e.n = Math.min(e.n, save.bank); save.bank -= e.n; }
+  if (k === 'h') { e.n = Math.min(e.n, save.scraps); save.scraps -= e.n; }
+  if (k === 'k') e.ids = Sim.polish(Sim.pack(rnd), rnd);
+  if (k === 'x') e.ids = Sim.shuffle({ rng: (rnd() * 2 ** 31) | 0 }, [...new Set(deck().filter(has))]).slice(0, Sim.DUN.choose);
+  if (k === 'f') { const a = Sim.foes(save.stage).filter(r => r.id !== save.route[save.stage]); e.r = a[Math.floor(rnd() * a.length)].id; d.fought = true; }
+  if (k === 'e') e.n = Math.floor(rnd() * QUIET.length);
+  store();
+  click({ c: 'coin', s: 'good', k: 'good', f: 'bad', e: 'fold' }[k] || 'bad');
+  map();
+}
+let marked = -1;
+function event() {
+  const e = save.dun.now, on = t => `<div class="menu"><button class="btn go" data-on>${t}</button></div>`, box = s => { open(`<div class="res find">${s}</div>`); modal.dataset.lock = 1; };
+  marked = -1;
+  if (e.k === 'c' || e.k === 's') return box(`<h2>A chest!</h2>${chest(true)}<div class="earn">${e.k === 'c' ? COIN : SCRAP}<b>+${e.n}</b></div><p>${e.k === 'c' ? `${plural(e.n, 'coin')}, straight to your bank.` : `${plural(e.n, 'scrap')} for upgrades.`}</p>${on('Take it')}`);
+  if (e.k === 'g' || e.k === 'h') return box(`<h2>A trap!</h2><svg class="snap" viewBox="0 -4 40 48" aria-hidden="true">${TRAP}</svg><div class="earn less">${e.k === 'g' ? COIN : SCRAP}<b>&minus;${e.n}</b></div><p>You dropped ${plural(e.n, e.k === 'g' ? 'coin' : 'scrap')} getting out.</p>${on('Go on')}`);
+  if (e.k === 'e') return box(`<h2>All quiet</h2><p>${QUIET[e.n % QUIET.length]}</p>${on('Go on')}`);
+  if (e.k === 'f') {
+    const r = rivalOf(e.r), n = deck().length;
+    return box(`<h2>${r.name} blocks the way</h2><div class="nxt">${face1(r)}<div><p><b>${r.title}</b></p><p>${r.hp + volume() * 4} HP ${elems(r)}</p><p>Pays ${coins(Sim.reward(save.stage, volume(), save.mode, true))}</p></div><div class="stake"><b>${n}</b><small>of ${cap()} cards</small></div></div><p>If you lose, the run ends.</p><div class="menu">${n ? '<button class="btn go" data-face>Fight</button>' : ''}${n < cap() ? '<button class="btn" data-go="refill">Fill deck</button>' : ''}</div>`);
+  }
+  if (e.k === 'x' && !(e.ids = e.ids.filter(i => deck().includes(i))).length) return moveOn();
+  const take = e.k === 'k';
+  open(`<div class="res rip"><h2>${take ? 'Card chest' : 'Shredder trap!'}</h2><p>${take ? 'Pick one card to keep.' : 'Pick one card from your deck to lose for good.'}</p><div class="pulls three">${e.ids.map((id, i) => `<div class="pull up g-${byId[id].r}" style="--i:${i}">${card(id, { attr: `data-mark="${i}" aria-pressed="false"` })}</div>`).join('')}</div><div class="menu"><button class="btn go" data-settle disabled>${take ? 'Keep this card' : 'Shred this card'}</button></div></div>`);
+  $('.dlg', modal).classList.add('wide'); modal.dataset.lock = 1;
+}
+function mark(i) {
+  if (!save.dun?.now?.ids?.[i] || $('.shr', modal)) return;
+  marked = i; click('tick');
+  $$('.pull', modal).forEach((p, j) => { p.classList.toggle('on', j === i); $('.card', p).setAttribute('aria-pressed', j === i); });
+  $('[data-settle]').disabled = false;
+}
+async function choose() {
+  const d = save.dun, e = d?.now, id = e?.ids?.[marked];
+  if (!id || !'kx'.includes(e.k)) return click('no');
+  const slotAt = $$('.pull', modal)[marked], n = byId[id];
+  if (e.k === 'k') {
+    save.own[id] = (save.own[id] || 0) + 1;
+    if (!save.dex.includes(base(id))) save.dex.push(base(id));
+    if (n.shiny && !save.shiny.includes(base(id))) save.shiny.push(base(id));
+    if (bulk(id) === 1) save.fresh = [...save.fresh, id].slice(-24);
+    const fit = !ready(deck()) && likes(deck(), id) < RULES.copies;
+    if (fit) deck().push(id);
+    d.now = null; store();
+    click(n.shiny ? 'shiny' : n.r === 'R' ? 'rare' : 'good');
+    delete modal.dataset.lock; modal.innerHTML = ''; map();
+    return toast(`${n.n} is in your ${fit ? 'deck' : 'collection'}.`);
+  }
+  if (--save.own[id] < 1) delete save.own[id];
+  deck().splice(deck().lastIndexOf(id), 1);
+  d.now = null; store();
+  $('[data-settle]').disabled = true;
+  click('grind'); shredder(slotAt); say(`${n.n} was shredded.`);
+  await arena.wait(1900);
+  if (!slotAt.isConnected) return;
+  delete modal.dataset.lock; modal.innerHTML = ''; map();
+}
+function moveOn() {
+  if (save.dun?.now && save.dun.now.k !== 'f') save.dun.now = null;
+  store(); delete modal.dataset.lock; modal.innerHTML = ''; onward();
+}
+function face() {
+  const d = save.dun;
+  if (save.all || !d) return onward();
+  delete modal.dataset.lock; modal.innerHTML = '';
+  if (save.duel) return GO.resume();
+  const mid = d.now?.k === 'f';
+  if (!mid && d.at.length < Sim.DUN.rows) return map();
+  if (!deck().length) { refill(); return toast('Your deck is empty.'); }
+  if (!mid) d.now = { k: 'end' };
+  const r = mid ? rivalOf(d.now.r) : foe(save.stage), v = volume();
+  begin(r, Sim.create({ seed: (rnd() * 2 ** 31) | 0, a: deck(), b: Sim.rivalDeck(r, v), hpB: r.hp + v * 4 }), true);
+}
 function stopRun(sure) {
   if (!canEnd()) return;
-  if (!sure) { click('tick'); return open(`<h2>End this run?</h2><p>You keep your coins and cards. The next run starts again at the first rival.</p><div class="menu"><button class="btn go" data-close>Keep going</button><button class="btn" data-end="yes">End run</button></div>`); }
+  if (solo() && !save.beat) { click('tick'); endRun('end'); mode = 'solo'; return rivals(); }
+  if (!sure) { click('tick'); return open(`<h2>End this run?</h2><p>You keep your coins and cards. The next full run starts again at the first dungeon.</p><div class="menu"><button class="btn go" data-close>Keep going</button><button class="btn" data-end="yes">End run</button></div>`); }
   click('coin'); const e = endRun('end'); rivals(); runOver(e);
 }
 function endText(e) {
-  const beat = e.at ? `You beat ${plural(e.at, 'rival')}. ` : '';
-  const kept = e.coins ? `You keep the ${plural(e.coins, 'coin')} you won.` : '';
+  const beat = e.at ? `You cleared ${plural(e.at, 'dungeon')}. ` : '';
+  const kept = e.coins ? `You keep the ${plural(e.coins, 'coin')} you found and won.` : '';
   const t = {
     lost: `${beat}${kept || 'You only earn coins for wins.'}`,
-    short: `${beat}The next rival needs a ${e.need}-card deck, and you have ${plural(e.left, 'usable card')}. ${kept}`,
+    short: `${beat}${e.inside ? 'You have no cards left to fight with.' : `The next dungeon needs a ${e.need}-card deck, and you have ${plural(e.left, 'usable card')}.`} ${kept}`,
     end: `${beat}${kept}`,
-    clear: `You beat all seven rivals and won ${plural(e.coins, 'coin')}. The next run is volume ${save.vol + 1}, with tougher rivals that pay more.`
+    solo: `You cleared ${e.name}. ${kept}`,
+    clear: `You cleared all seven dungeons and took home ${plural(e.coins, 'coin')}. The next full run is volume ${save.vol + 1}, with tougher rivals that pay more.`
   }[e.why];
   return `<p>${t}</p>${e.pity ? `<p>You can't fill a ${RULES.deck}-card deck, so you get <b>${e.pity} free packs</b>. They are in the vending machine on the main menu.</p>` : `<p>Your ${plural(e.left, 'usable card')} carry over to the next run.</p>`}`;
 }
 const endMenu = () => `<div class="menu">${save.free ? '<button class="btn go" data-go="title">Main menu</button>' : '<button class="btn go" data-go="rivals">New run</button><button class="btn" data-go="deck">Edit deck</button><button class="btn" data-go="title">Main menu</button>'}</div>`;
 function runOver(e) {
   modal.dataset.lock = 1;
-  open(`<div class="res" style="margin:auto"><h2>${{ end: 'Run ended', clear: 'The book is open' }[e.why] || 'Run over'}</h2>${endText(e)}${endMenu(e)}</div>`);
+  open(`<div class="res" style="margin:auto"><h2>${{ end: 'Run ended', clear: 'The book is open', solo: 'Dungeon cleared' }[e.why] || 'Run over'}</h2>${endText(e)}${endMenu(e)}</div>`);
 }
 
 let filt = 'all', elem = 'all', rare = 'all', pack = 'deck';
@@ -304,9 +454,9 @@ function refill() {
   screen = 'refill'; parade++;
   const d = deck(), gap = cap() - d.length, y = $('.page')?.scrollTop || 0, any = loose().length, full = !gap;
   html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Fill your deck</h2>${canEnd() ? '<button class="btn" data-end>End run</button>' : ''}<button class="btn" data-go="title">Main menu</button></div>
-<section class="panel fill"><h3><span>${full ? 'Your deck is full' : `${plural(gap, 'empty space')}`}</span><span style="${full ? '' : 'color:var(--red)'}">${d.length} of ${cap()}</span></h3>${full ? '' : `<p>${foe(save.stage).name} needs a ${cap()}-card deck.</p>`}
+<section class="panel fill"><h3><span>${full ? 'Your deck is full' : `${plural(gap, 'empty space')}`}</span><span style="${full ? '' : 'color:var(--red)'}">${d.length} of ${cap()}</span></h3>${full ? '' : `<p>${save.dun ? 'You can go on without filling them.' : `${place().name} needs a ${cap()}-card deck.`}</p>`}
 ${added.length ? `<div class="gone"><div>${added.map(id => `<button data-look="${id}">${Art.ink(byId[id].ink, 17)}${byId[id].n}${gem(byId[id].r)}</button>`).join('')}</div></div>` : ''}
-${full ? '<div class="two"><button class="btn go" data-go="rivals" id="onward">Continue</button></div>' : `<div class="two"><button class="btn go" data-lucky="1" id="lucky" ${any ? '' : 'disabled'}>Random card</button>${gap > 1 ? `<button class="btn" data-lucky="${gap}" id="luckyall" ${any ? '' : 'disabled'}>Fill all at random</button>` : ''}</div><p class="hint">${any ? 'Random cards come from your collection, and you can\'t swap them.' : 'Your collection has no other card that fits. Use your reserve box.'}</p>`}</section>
+${full ? '<div class="two"><button class="btn go" data-go="rivals" id="onward">Continue</button></div>' : `<div class="two"><button class="btn go" data-lucky="1" id="lucky" ${any ? '' : 'disabled'}>Random card</button>${gap > 1 ? `<button class="btn" data-lucky="${gap}" id="luckyall" ${any ? '' : 'disabled'}>Fill all at random</button>` : ''}</div>${save.dun ? '<button class="btn backto" data-go="rivals" id="onward">Back to the map</button>' : ''}<p class="hint">${any ? 'Random cards come from your collection, and you can\'t swap them.' : 'Your collection has no other card that fits. Use your reserve box.'}</p>`}</section>
 <h3 class="rsv">Reserve box${save.box ? ` <small>${save.hold.length} of ${save.box}</small>` : ''}</h3>
 ${save.hold.length ? '' : `<p class="note">${save.box ? 'Your reserve box is empty. Pack it before your next run.' : `You don't have one yet. Buy it for ${plural(ECON.box, 'coin')} in your Collection between runs, and you can pick the cards that go in here.`}</p>`}
 <div class="grid">${save.hold.map((id, i) => `<div class="own">${card(id, { attr: `data-look="${id}" id="h-${i}"` })}<button class="sh upg" data-draft="${i}" id="r-${i}" ${full || likes(d, id) >= RULES.copies ? 'disabled' : ''}>${full ? 'Deck is full' : likes(d, id) >= RULES.copies ? `${RULES.copies} already in deck` : 'Add to deck'}</button></div>`).join('')}</div></div></main>`);
@@ -421,7 +571,7 @@ function improve(kind, id) {
   store(); click('good'); redraw(); bench(to, id);
 }
 function redraw() {
-  const f = document.activeElement?.id; (screen === 'shop' ? shop : screen === 'rivals' ? rivals : screen === 'dex' ? dex : screen === 'refill' ? refill : builder)();
+  const f = document.activeElement?.id; (screen === 'shop' ? shop : screen === 'rivals' ? rivals : screen === 'dex' ? dex : screen === 'refill' ? refill : screen === 'map' ? map : builder)();
   const e = f && document.getElementById(f); if (e) (e.disabled ? e.closest('.own')?.querySelector('button') : e)?.focus({ preventScroll: true });
 }
 function auto() {
@@ -557,7 +707,9 @@ function how(next) {
 <h3 class="nh">Elements</h3><p>Fangs deal double damage to the element they beat, and half to the element that beats them. Everything else is normal, and so is the same element. Tap a card to zoom in and see what it is strong and weak against.</p>
 <ul class="wheel">${Object.keys(INKS).filter(k => k !== 'D').map(k => `<li>${Art.ink(k, 26)}<span><b>${INKS[k].name}</b> ${k === 'L' ? 'and' : INKS[k].verb} <b>${INKS[INKS[k].beats].name}</b>${k === 'L' ? ' deal double to each other' : ''}</span>${Art.ink(INKS[k].beats, 26)}</li>`).join('')}</ul>
 <p style="margin-top:14px"><b>The harder-hit card is shredded.</b> Whichever card costs its owner more HP in a clash is destroyed for good, from the deck and the collection. If the damage is equal, both sides roll dice for their card: 1 die for a common, 2 for an uncommon, 3 for a rare, and 1 extra for a shiny. If no die shows ${RULES.safe} or more, the card is shredded. A duelist with no cards left loses, whatever their HP. Bleeding and torn pages don't count.</p>
-<p><b>Runs.</b> Each win pays coins, and you keep them. Lose and the run ends, with no coins for that duel. The first rival needs a ${RULES.deck}-card deck, and each rival after that needs ${RULES.grow} more, up to ${Sim.need(LEVELS - 1)}. Your deck is locked during a run. After each duel, fill the empty spaces with cards you pick from your reserve box, or with random cards from your collection. A deck holds up to ${RULES.copies} copies of a card. If you don't have enough cards for the next rival, the run ends. Between runs, spend coins on packs in the vending machine. If you can't make a ${RULES.deck}-card deck for the first rival, you get ${ECON.pity} free packs.</p>
+<p><b>Dungeons.</b> Every run goes through dungeons, and each one is a new set of branching paths. You only see what a room holds when you step in: a chest, a trap, a rival, or nothing. Chests hold coins, scraps, or three cards to pick one from. Traps take coins or scraps, or make you shred a card from your deck. A guardian always waits at the end. Beat them to clear the dungeon. You can't leave halfway.</p>
+<p><b>Two ways to play.</b> A full run is all seven dungeons in a row, until you lose or quit. It pays the most, with fewer traps and fewer chests. You can also play one dungeon on its own once you have cleared the one before it. That pays half, with more traps and more chests.</p>
+<p><b>Coins and decks.</b> Each win pays coins, and you keep them. Lose any duel and the run ends, with no coins for that duel. You need a full deck to enter a dungeon: ${RULES.deck} cards for the first, then ${RULES.grow} more each time, up to ${Sim.need(LEVELS - 1)}. Your deck is locked during a run. Fill empty spaces with cards you pick from your reserve box, or with random cards from your collection. Inside a dungeon you can fight with fewer cards. A deck holds up to ${RULES.copies} copies of a card. Between runs, spend coins on packs in the vending machine. If you can't make a ${RULES.deck}-card deck, you get ${ECON.pity} free packs.</p>
 <p><b>Reserve box.</b> Buy it in your Collection for ${ECON.box} coins. It holds ${ECON.boxSize} cards. Each extra space costs ${ECON.slot} coins, then ${ECON.slot + ECON.slotStep}, then ${ECON.slot + 2 * ECON.slotStep}, and so on. Pack it between runs.</p>
 <p><b>Scraps.</b> Shred duplicates in your collection for scraps: ${ECON.scrap.C} for a common, ${ECON.scrap.U} for an uncommon, ${ECON.scrap.R} for a rare. Spend ${ECON.stat} to improve a random stat on one card, or ${ECON.skill} to add a random ability. Power raises Bite, and Guard fills an empty row. A card can take ${ECON.ups} upgrades, and they show in its name. Cards shredded in a duel give no scraps.</p>
 <p><b>Shiny cards.</b> 1 pack in 4 has one shiny card, 1 in 10 has two, and 1 in 100 is a God Pack with three. A shiny has the same stats as any other copy, but rolls 1 extra die when a clash ties. If it is shredded, the shiny is gone too.</p>
@@ -597,6 +749,13 @@ function goodDuel(d) {
   const side = p => ({ size: [p.deck, p.hand, p.used, p.torn].reduce((n, a) => n + a.length, 0), hp: p.hp, max: p.max, ink: [...p.ink], st: { ...p.st }, deck: [...p.deck], hand: [...p.hand], used: [...p.used], torn: [...p.torn], roll: p.roll, shown: [...p.shown] });
   return { r: d.r, d: num(d.d, 0, 19), s: { rng: d.s.rng, round: d.s.round, over: null, p: d.s.p.map(side) } };
 }
+function goodDun(d, lv) {
+  const all = (a, n, f) => Array.isArray(a) && a.length === n && a.every(f);
+  if (!d || !all(d.rooms, Sim.DUN.rows, r => typeof r === 'string' && /^[cskghxfe]{3}$/.test(r)) || !all(d.links, Sim.DUN.rows - 1, l => all(l, Sim.DUN.cols, t => typeof t === 'string' && /^[0-2]{1,3}$/.test(t)))) return null;
+  if (!Array.isArray(d.at) || d.at.length > Sim.DUN.rows || !d.at.every(c => [0, 1, 2].includes(c))) return null;
+  const e = d.now, fine = e && (e.k === 'end' || 'csghe'.includes(e.k) && e.k.length === 1 || 'kx'.includes(e.k) && e.k.length === 1 && ids(e.ids, 3) && e.ids.length || e.k === 'f' && rivalOf(e.r)?.lv === lv);
+  return { rooms: [...d.rooms], links: d.links.map(l => [...l]), at: [...d.at], fought: d.fought === true, now: fine ? { k: e.k, n: num(e.n, 0, 9999), ...(e.as === 's' ? { as: 's' } : {}), ...(e.ids ? { ids: [...e.ids] } : {}), ...(e.r ? { r: e.r } : {}) } : null };
+}
 function readSave(j) {
   const x = j?.game === 'Dogear Duel' ? j.save : null;
   if (!x || x.v !== 2 || !x.own || typeof x.own !== 'object' || !Object.keys(x.own).every(real)) return null;
@@ -608,6 +767,7 @@ function readSave(j) {
   n.fresh = ids(x.fresh, 24) ? [...x.fresh] : [];
   n.decks = Array.isArray(x.decks) && x.decks.length ? x.decks.slice(0, 20).map(d => ids(d, MOST) ? [...d] : []) : [[]]; n.home = ids(x.home, RULES.deck) ? [...x.home] : []; payUp(n); n.pdecks = three(x.pdecks); n.duel = n.live ? goodDuel(x.duel) : null; n.pduel = goodDuel(x.pduel);
   found(n, plainIds(x.dex), plainIds(x.shiny)); n.box = num(x.box, 0, BOXMAX); n.hold = ids(x.hold, n.box) ? [...x.hold] : []; oneDeck(n, x); n.decks.length = 1; if (!decksOk(n)) n.cur = 0; if (n.duel) n.duel.d = 0; setRoute(n, x);
+  n.mode = x.mode === 'solo' ? 'solo' : 'run'; n.beat = num(x.beat, 0, LEVELS, n.live ? n.stage : 0); n.dun = n.live ? goodDun(x.dun, n.stage) : null;
   const s = x.set || {}, vol = (v, or) => num(v, 0, 100, or);
   n.set = { music: vol(s.music, save.set.music), sfx: vol(s.sfx, save.set.sfx), speed: [.75, 1, 1.6, 2.6].includes(+s.speed) ? +s.speed : 1, calm: s.calm === true, ...(Object.hasOwn(SORTS, s.sort) ? { sort: s.sort } : {}) };
   return n;
@@ -675,12 +835,9 @@ document.addEventListener('visibilitychange', checkVersion);
 
 function start(id) {
   const r = rivalOf(id);
-  if (save[slot()] && !save.all) return GO.resume();
-  if (!save.all && id !== save.route[save.stage]) return rivals();
-  if (!save.all && legal() < cap()) { title(); return toast(`You need ${cap()} cards. Open some packs first.`); }
-  if (!ready(deck())) { modal.innerHTML = ''; if (locked()) return refill(); toast(`Your deck needs ${cap()} cards. It has ${deck().length}.`); return builder(); }
+  if (!save.all) return enter();
+  if (!ready(deck())) { modal.innerHTML = ''; toast(`Your deck needs ${cap()} cards. It has ${deck().length}.`); return builder(); }
   modal.innerHTML = '';
-  if (!save.all) { if (!save.live) save.home = deck().slice(); save.live = true; save.best = Math.max(save.best, save.stage); }
   begin(r, Sim.create({ seed: (rnd() * 2 ** 31) | 0, a: deck(), b: Sim.rivalDeck(r, save.vol), hpB: r.hp + save.vol * 4 }), true);
 }
 const LESSONS = [
@@ -720,7 +877,7 @@ function taught() {
   open(`<div class="res" style="margin:auto"><h2>You know the basics</h2><p>Nothing in that duel counted. In a real one:</p><ul class="rules one">
 <li>${tab('F')}<span>The card that takes more damage is <b>shredded for good</b>.</span></li>
 <li>${die(5)}<span>If both take the same, each side rolls dice. A ${RULES.safe} or more saves the card.</span></li>
-<li>${COIN}<span>Wins pay coins. Spend them on packs, because each rival needs a deck ${RULES.grow} cards bigger.</span></li></ul>
+<li>${COIN}<span>Wins pay coins. Spend them on packs, because each dungeon needs a deck ${RULES.grow} cards bigger.</span></li></ul>
 <div class="menu"><button class="btn go" data-go="title">Main menu</button><button class="btn" data-tut>Play it again</button></div></div>`);
 }
 function begin(r, s, intro, tut) {
@@ -735,7 +892,7 @@ function begin(r, s, intro, tut) {
   const f = $('.foot'), a = $('.row');
   if (!matchMedia('(max-width:760px),(max-height:620px)').matches) f.prepend(a);
   arena.lift(innerWidth < 761 ? .17 : .15);
-  arena.fold(0); arena.fold(1); arena.scene(r.scene);
+  arena.fold(0); arena.fold(1); arena.scene(tut === undefined && !save.all && save.dun ? place().scene : r.scene);
   hud([s.p[0].hp, s.p[1].hp], [s.p[0].ink, s.p[1].ink]); status();
   const me = duel.n;
   (async () => {
@@ -966,9 +1123,15 @@ function settle(r, over) {
   gain = 0; ended = null;
   if (save.all) return;
   if (over === 'a') {
-    gain = Sim.purse(save.stage, save.vol);
-    save.bank += gain; save.won += gain; save.wins++; save.stage++;
-    if (save.stage === LEVELS) ended = endRun('clear');
+    const mid = save.dun?.now?.k === 'f', alone = solo();
+    gain = Sim.reward(save.stage, volume(), save.mode, mid);
+    save.bank += gain; save.won += gain; save.wins++;
+    if (mid) save.dun.now = null;
+    else {
+      save.beat++; save.best = Math.max(save.best, Math.min(LEVELS - 1, save.stage + 1));
+      if (alone) ended = endRun('solo');
+      else { save.dun = null; save.stage++; if (save.stage === LEVELS) ended = endRun('clear'); }
+    }
   } else if (over === 'b') { save.losses++; ended = endRun('lost'); }
   ended ||= checkRun();
 }
@@ -983,23 +1146,33 @@ async function finish(r, over) {
   $('.clash').innerHTML = '';
   modal.dataset.lock = 1;
   const b = (t, a, go) => `<button class="btn ${go ? 'go' : ''}" ${a}>${t}</button>`;
-  const out = D.s.why === 'cards', nx = foe(save.stage), d = deck().length, own = legal(), full = cap(), short = own < full;
-  const head = over === 'a' ? (ended?.why === 'clear' ? 'The book is open' : 'You win') : over === 'b' ? (ended ? 'Run over' : 'Torn up') : 'A draw';
+  const out = D.s.why === 'cards', inside = !!save.dun, nx = inside && over === 'draw' ? r : foe(save.stage), d = deck().length, own = legal(), full = cap(), short = !inside && own < full;
+  const head = over === 'a' ? (ended?.why === 'clear' ? 'The book is open' : ended?.why === 'solo' ? 'Dungeon cleared' : 'You win') : over === 'b' ? (ended ? 'Run over' : 'Torn up') : 'A draw';
   const tornList = D.s.p[0].torn.length ? `<div class="gone"><p><b>Shredded for good</b></p><div>${D.s.p[0].torn.map(id => `<span>${Art.ink(byId[id].ink, 17)}${byId[id].n}${gem(byId[id].r)}</span>`).join('')}</div></div>` : '<p>You kept every card.</p>';
-  const next = save.all || ended ? '' : `<div class="nxt"><div class="sc" style="background:${Art.SCENES[nx.scene].sky};--g:${Art.SCENES[nx.scene].page}"><img alt="" data-art="${portrait(nx.c)}"></div><div><h3>${over === 'a' ? 'Next: ' : 'Again: '}${nx.name}</h3><p>${nx.hp + save.vol * 4} HP. Pays ${coins(Sim.purse(save.stage, save.vol))}</p></div><div class="stake"><b>${full}</b><small>card deck</small></div></div><p>${short ? `You own ${own} usable cards. The next duel needs ${full}.` : d < full ? `Your deck has ${d} of ${full} cards. Fill it from ${save.hold.length ? 'your reserve box, or at random' : 'your collection at random'} to go on.` : 'Your deck is ready.'}</p>`;
+  const N = Sim.DUNGEONS[save.stage], tally = `<div class="stake"><b>${inside ? d : full}</b><small>${inside ? `of ${full} cards` : 'card deck'}</small></div>`;
+  const next = save.all || ended ? '' : inside && over === 'a' ? `<p>The way is clear. Your deck has ${d} of ${full} cards.</p>`
+    : `<div class="nxt">${face1(nx, N.scene)}<div><h3>${inside ? `Again: ${nx.name}` : `Next: ${N.name}`}</h3><p>${inside ? '' : `${nx.name}, `}${nx.hp + volume() * 4} HP. Pays ${coins(Sim.reward(save.stage, volume(), save.mode, save.dun?.now?.k === 'f'))}</p></div>${tally}</div>${inside ? '' : `<p>${short ? `You own ${own} usable cards. The next dungeon needs ${full}.` : d < full ? `Your deck has ${d} of ${full} cards. Fill it from ${save.hold.length ? 'your reserve box, or at random' : 'your collection at random'} to go on.` : 'Your deck is ready.'}</p>`}`;
   const menu = save.all ? `<div class="menu">${b('Rematch', `data-duel="${r.id}"`, true)}${b('Edit deck', 'data-go="deck"')}${b('Rivals', 'data-go="rivals"')}</div>` : ended ? endMenu(ended)
-    : `<div class="menu">${short ? b('Main menu', 'data-go="title"', true) : d < full ? b('Fill deck', 'data-go="refill"', true) : b(`Face ${nx.name}`, `data-duel="${nx.id}"`, true)}${canEnd() ? b('End run', 'data-end') : ''}${d < full && !short ? '' : b('Collection', 'data-go="deck"')}</div>`;
+    : inside ? `<div class="menu">${over === 'a' ? b('Back to the map', 'data-go="rivals"', true) : b('Fight again', 'data-face', true)}${d < full ? b('Fill deck', 'data-go="refill"') : ''}</div>`
+    : `<div class="menu">${short ? b('Main menu', 'data-go="title"', true) : d < full ? b('Fill deck', 'data-go="refill"', true) : b(`Enter ${N.name}`, 'data-enter="run"', true)}${canEnd() ? b('End run', 'data-end') : ''}${d < full && !short ? '' : b('Collection', 'data-go="deck"')}</div>`;
   open(`<div class="res" style="margin:auto"><h2>${head}</h2><p style="font-size:19px"><b>${r.name}:</b> ${over === 'a' ? r.win : over === 'b' ? r.lose : 'Neither of us, then.'}</p>
 ${out ? `<p>${over === 'a' ? `${r.name} ran out of cards.` : 'You ran out of cards.'}</p>` : ''}${gain ? `<div class="earn">${COIN}<b>+${gain}</b></div>` : over === 'b' && !save.all ? '<p>No coins for this duel.</p>' : ''}${save.all ? '' : tornList}${ended ? endText(ended) : next}${menu}</div>`);
   if (gain) Sound.fx('coin');
   $('.dlg', modal).style.maxWidth = '760px';
 }
 
-const GO = { dex, title, rivals, shop, refill, deck: () => { Sound.play('title'); builder(); }, how: () => how(), set: settings, resume: () => { const d = save[slot()]; d ? begin(rivalOf(d.r), d.s) : rivals(); } };
+const GO = { dex, title, rivals: onward, shop, refill, deck: () => { Sound.play('title'); builder(); }, how: () => how(), set: settings, resume: () => { const d = save[slot()]; d ? begin(rivalOf(d.r), d.s) : onward(); } };
 function route(t) {
   const d = t.dataset;
   if (d.go) { click('tick'); if (!['set', 'how'].includes(d.go)) { delete modal.dataset.lock; modal.innerHTML = ''; if (d.go !== 'resume') duel = null; } return GO[d.go](); }
   if (d.duel) { click('tick'); delete modal.dataset.lock; if (!save.seen) { save.seen = true; store(); return how(d.duel); } return start(d.duel); }
+  if (d.mode) { click('tick'); mode = d.mode; $('.page').scrollTop = 0; return redraw(); }
+  if (d.enter) { click('tick'); return enter(d.enter); }
+  if (d.step) return step(+d.step);
+  if ('face' in d) { click('tick'); return face(); }
+  if ('on' in d) { click('tick'); return moveOn(); }
+  if (d.mark) return mark(+d.mark);
+  if ('settle' in d) return choose();
   if (d.pick) return pick(+d.pick);
   if ('play' in d) { Sound.wake(); return commit(d.play === 'burst'); }
   if (d.put) return put(d.put);
