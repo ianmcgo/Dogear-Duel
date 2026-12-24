@@ -1,0 +1,412 @@
+const Sim = (() => {
+  const INKS = {
+    E: { name: 'Ember', shape: 'flame' },
+    T: { name: 'Tide', shape: 'drop' },
+    H: { name: 'Thorn', shape: 'leaf' },
+    D: { name: 'Dusk', shape: 'moon' },
+    B: { name: 'Bare', shape: 'fold' }
+  };
+  const RULES = { hp: 24, hand: 4, deck: 15, ink: 8, tearFrom: 14 };
+  const STATUS = {
+    daze: 'Dazed', slow: 'Slowed', quick: 'Quick', rally: 'Rallied',
+    sag: 'Sagging', ward: 'Warded', bleed: 'Fraying', open: 'Seen'
+  };
+
+  const C = (id, creature, n, ink, z, p, s, ...fx) => ({ id, c: creature, n, ink, z, p, s, fx });
+  const bite = (...a) => ({ t: 'bite', do: a });
+  const guard = (...a) => ({ t: 'guard', do: a });
+  const show = (...a) => ({ t: 'show', do: a });
+  const miss = (...a) => ({ t: 'miss', do: a });
+  const burst = (cost, ...a) => ({ t: 'burst', cost, do: a });
+  const when = (cond, f) => ({ ...f, if: cond });
+
+  const CARDS = [
+    C('kiln1', 'kilnback', 'Slow Bake', 'E', 'GG.F', 3, 1, guard(['ink', 'E', 1])),
+    C('kiln2', 'kilnback', 'Chimney Cough', 'E', 'F.GG', 3, 2, guard(['foe', 'bleed', 2])),
+    C('kiln3', 'kilnback', 'Crack the Oven', 'E', 'GFGF', 2, 1, burst({ E: 3 }, ['bite', 3])),
+    C('moth1', 'singemoth', 'Wing Sparks', 'E', 'F.F.', 2, 5, bite(['foe', 'bleed', 2])),
+    C('moth2', 'singemoth', 'Drawn to It', 'E', '.FF.', 3, 4, show(['hurt', 1])),
+    C('moth3', 'singemoth', 'Lamp Swarm', 'E', 'FF.F', 2, 4, burst({ E: 2 }, ['foe', 'bleed', 3])),
+    C('mant1', 'strikemantis', 'Struck Match', 'E', 'FF..', 3, 4, when('first', bite(['stagger', 1]))),
+    C('mant2', 'strikemantis', 'Whole Matchbox', 'E', 'F..F', 2, 3, burst({ E: 2 }, ['form', 'FFFF'])),
+    C('mant3', 'strikemantis', 'Burnt Fingers', 'E', 'FF.F', 3, 3, miss(['hurt', 2])),
+    C('ram1', 'brazenhorn', 'Furnace Charge', 'E', 'FG.F', 3, 2, when('behind', show(['bite', 1]))),
+    C('ram2', 'brazenhorn', 'Brass Forehead', 'E', 'GF.G', 3, 2, guard(['foe', 'slow', 1])),
+    C('ram3', 'brazenhorn', 'Red Hot Stampede', 'E', 'FF.F', 2, 2, burst({ E: 3, B: 1 }, ['bite', 2], ['pierce'])),
+
+    C('frog1', 'puddlejack', 'Hop In', 'T', '.F.F', 3, 4, bite(['heal', 1])),
+    C('frog2', 'puddlejack', 'Tea Break', 'T', 'G.GF', 2, 2, show(['heal', 1]), guard(['heal', 2])),
+    C('frog3', 'puddlejack', 'Monsoon Leap', 'T', 'F.FG', 3, 4, burst({ T: 2 }, ['heal', 4])),
+    C('angl1', 'lanternjaw', 'Follow the Light', 'T', '.FF.', 3, 2, bite(['foe', 'slow', 1])),
+    C('angl2', 'lanternjaw', 'Lamp in the Dark', 'T', 'G..F', 3, 3, show(['foe', 'open', 2])),
+    C('angl3', 'lanternjaw', 'Swallow Whole', 'T', '.FFG', 3, 1, burst({ T: 3 }, ['bite', 2], ['drain'])),
+    C('blot1', 'blotterpus', 'Spilled Well', 'T', 'F.GF', 2, 3, bite(['spill', 2])),
+    C('blot2', 'blotterpus', 'Eight Pens', 'T', 'FFF.', 2, 3, bite(['ink', 'T', 1])),
+    C('blot3', 'blotterpus', 'Black Cloud', 'T', 'GF.G', 2, 4, burst({ T: 2 }, ['foe', 'daze', 1], ['foe', 'sag', 1])),
+    C('tusk1', 'tuskberg', 'Cold Shoulder', 'T', 'GGF.', 3, 1, guard(['me', 'ward', 2])),
+    C('tusk2', 'tuskberg', 'Calving Ice', 'T', '..FF', 4, 1),
+    C('tusk3', 'tuskberg', 'Glacier Lean', 'T', 'GFGG', 3, 1, burst({ T: 2, B: 1 }, ['me', 'ward', 3], ['foe', 'slow', 1])),
+
+    C('boar1', 'brambleboar', 'Hedge Rush', 'H', 'F.F.', 3, 3, bite(['ink', 'H', 1])),
+    C('boar2', 'brambleboar', 'Prickly Mood', 'H', 'GG.F', 2, 2, guard(['jab', 2])),
+    C('boar3', 'brambleboar', 'Overgrown', 'H', 'FF.G', 2, 3, burst({ H: 3 }, ['bitePer', 'H'])),
+    C('snap1', 'snapdragonet', 'Pollen Sneeze', 'H', '.F.F', 2, 4, bite(['foe', 'daze', 1])),
+    C('snap2', 'snapdragonet', 'Deep Roots', 'H', 'G.FG', 2, 2, show(['ink', 'H', 1])),
+    C('snap3', 'snapdragonet', 'Full Bloom', 'H', 'F.FF', 2, 3, burst({ H: 2 }, ['drain'])),
+    C('stum1', 'oldstump', 'Knothole Stare', 'H', 'G.GF', 3, 1, guard(['heal', 2])),
+    C('stum2', 'oldstump', 'Fallen Bough', 'H', 'FF..', 3, 1, bite(['stagger', 1], ['heal', 1])),
+    C('stum3', 'oldstump', 'Hundred Rings', 'H', 'GFGF', 2, 1, burst({ H: 2, B: 1 }, ['heal', 3], ['me', 'ward', 2])),
+    C('stag1', 'sirstagbug', 'Tiny Joust', 'H', '.FG.', 4, 4),
+    C('stag2', 'sirstagbug', 'Shell Salute', 'H', 'GFG.', 3, 3, guard(['me', 'rally', 1])),
+    C('stag3', 'sirstagbug', 'Lift and Throw', 'H', 'FG.F', 3, 3, burst({ H: 3 }, ['pierce'], ['bite', 1])),
+
+    C('owl1', 'hushowl', 'Silent Pass', 'D', 'F..F', 3, 5),
+    C('owl2', 'hushowl', 'Wide Awake', 'D', 'GF..', 3, 4, show(['foe', 'open', 2])),
+    C('owl3', 'hushowl', 'Midnight Hush', 'D', '.FGF', 2, 4, burst({ D: 2 }, ['foe', 'daze', 2])),
+    C('spid1', 'weftspinner', 'Loose Thread', 'D', 'F.G.', 3, 3, bite(['spill', 1], ['foe', 'bleed', 1])),
+    C('spid2', 'weftspinner', 'Caught in It', 'D', 'G.GF', 2, 2, guard(['foe', 'slow', 1], ['foe', 'sag', 1])),
+    C('spid3', 'weftspinner', 'Parcel Up', 'D', '.F.F', 3, 3, burst({ D: 3 }, ['first'], ['stagger', 9])),
+    C('cat1', 'crescat', 'Nine to Go', 'D', 'FF..', 2, 5, when('low', show(['bite', 2]))),
+    C('cat2', 'crescat', 'Pocket Theft', 'D', '.F.F', 2, 5, bite(['steal', 1])),
+    C('cat3', 'crescat', 'Vanishing Grin', 'D', 'F.FF', 2, 5, burst({ D: 2 }, ['me', 'ward', 3])),
+    C('bell1', 'bellwraith', 'Toll Once', 'D', 'G.F.', 3, 2, bite(['foe', 'sag', 1])),
+    C('bell2', 'bellwraith', 'Echo', 'D', 'F.GG', 2, 2, guard(['jab', 1], ['ink', 'D', 1])),
+    C('bell3', 'bellwraith', 'Thirteenth Chime', 'D', '.FFG', 2, 2, burst({ D: 4 }, ['jab', 6])),
+
+    C('cran1', 'thouscrane', 'First Fold', 'B', 'F.F.', 3, 4),
+    C('cran2', 'thouscrane', 'Wish Upon', 'B', 'G..F', 3, 4, bite(['heal', 2])),
+    C('cran3', 'thouscrane', 'Thousandth Fold', 'B', 'F.FG', 2, 5, burst({ E: 1, T: 1, H: 1, D: 1 }, ['bite', 2], ['heal', 4])),
+    C('crab1', 'scissorcrab', 'Snip', 'B', 'F..F', 3, 3, bite(['spill', 1])),
+    C('crab2', 'scissorcrab', 'Along the Line', 'B', 'FG.G', 3, 2, guard(['me', 'rally', 1])),
+    C('crab3', 'scissorcrab', 'Shears Wide', 'B', 'FF.F', 2, 3, burst({ B: 4 }, ['pierce'], ['bite', 1])),
+    C('snai1', 'weightsnail', 'Hold the Page', 'B', 'GGG.', 1, 1, guard(['heal', 1], ['me', 'rally', 1])),
+    C('snai2', 'weightsnail', 'Glass Dome', 'B', 'GG.F', 2, 1, show(['me', 'ward', 1])),
+    C('snai3', 'weightsnail', 'Slow and Heavy', 'B', '.F.F', 4, 1, miss(['me', 'rally', 1])),
+    C('wyrm1', 'bookwyrm', 'Chew the Margins', 'B', 'FG.F', 2, 3, bite(['spill', 1], ['heal', 1])),
+    C('wyrm2', 'bookwyrm', 'Footnote', 'B', 'G.FG', 2, 2, guard(['foe', 'daze', 1])),
+    C('wyrm3', 'bookwyrm', 'The Last Chapter', 'B', '.FFF', 2, 2, burst({ E: 1, T: 1, H: 1, D: 1 }, ['form', 'FFFF'], ['bite', 1]))
+  ];
+  const byId = Object.fromEntries(CARDS.map(c => [c.id, c]));
+
+  const NAMES = {
+    kilnback: 'Kilnback', singemoth: 'Singemoth', strikemantis: 'Strikemantis', brazenhorn: 'Brazenhorn',
+    puddlejack: 'Puddlejack', lanternjaw: 'Lanternjaw', blotterpus: 'Blotterpus', tuskberg: 'Tuskberg',
+    brambleboar: 'Brambleboar', snapdragonet: 'Snapdragonet', oldstump: 'Old Stump', sirstagbug: 'Sir Stagbug',
+    hushowl: 'Hushowl', weftspinner: 'Weftspinner', crescat: 'Crescat', bellwraith: 'Bellwraith',
+    thouscrane: 'Paper Crane', scissorcrab: 'Scissorcrab', weightsnail: 'Weightsnail', bookwyrm: 'Bookwyrm'
+  };
+
+  const STARTER = ['moth1', 'mant1', 'kiln1', 'ram1', 'moth3', 'frog1', 'frog2', 'tusk1', 'blot2', 'boar1', 'boar2', 'owl1', 'cran1', 'crab1', 'snai2'];
+  const STARTER_EXTRA = ['stum1', 'bell1', 'mant2', 'frog3', 'snap2', 'cat1', 'cran2'];
+
+  const RIVALS = [
+    { id: 'pim', name: 'Pim', title: 'learning to read', c: 'puddlejack', scene: 'meadow', skill: 0.1, hp: 16,
+      say: 'I only know half the words. That still counts!', win: 'You read faster than me.', lose: 'I won? I won!',
+      deck: ['frog1', 'frog2', 'frog3', 'cran1', 'cran2', 'snai1', 'snai2', 'tusk2', 'angl1', 'blot2', 'boar1', 'stag1', 'owl1', 'crab1', 'moth2'] },
+    { id: 'soot', name: 'Soot Harrow', title: 'candle maker', c: 'singemoth', scene: 'kiln', skill: 0.3, hp: 20,
+      say: 'Careful. Paper and I have a history.', win: 'Snuffed out. Fair enough.', lose: 'Went up lovely, that did.',
+      deck: ['moth1', 'moth2', 'moth3', 'mant1', 'mant2', 'mant3', 'kiln1', 'kiln2', 'kiln3', 'ram1', 'ram2', 'cran1', 'crab1', 'snai3', 'ram3'] },
+    { id: 'nettle', name: 'Aunt Nettle', title: 'keeper of the hedge maze', c: 'brambleboar', scene: 'meadow', skill: 0.45, hp: 21,
+      say: 'Sit down, dear. This will only sting.', win: 'Pulled up by the roots. Good for you.', lose: 'You should have worn gloves.',
+      deck: ['boar1', 'boar2', 'boar3', 'snap1', 'snap2', 'snap3', 'stum1', 'stum2', 'stum3', 'stag1', 'stag2', 'stag3', 'cran1', 'crab2', 'wyrm1'] },
+    { id: 'vesper', name: 'Vesper Lull', title: 'night watch', c: 'hushowl', scene: 'night', skill: 0.6, hp: 22,
+      say: 'Speak quietly. The cards are listening.', win: 'Morning already?', lose: 'Good night.',
+      deck: ['owl1', 'owl2', 'owl3', 'spid1', 'spid2', 'spid3', 'cat1', 'cat2', 'cat3', 'bell1', 'bell2', 'bell3', 'cran1', 'crab1', 'wyrm2'] },
+    { id: 'marl', name: 'Marl Ferry', title: 'harbour pilot', c: 'tuskberg', scene: 'harbour', skill: 0.75, hp: 20,
+      say: 'Tide comes in, tide goes out. You go out.', win: 'Well, that has sunk me.', lose: 'Mind the current next time.',
+      deck: ['frog1', 'frog3', 'angl1', 'angl2', 'angl3', 'blot1', 'blot2', 'blot3', 'tusk1', 'tusk2', 'tusk3', 'cran2', 'snai2', 'crab2', 'moth2'] },
+    { id: 'hatch', name: 'Dr. Hatch', title: 'mender of torn books', c: 'scissorcrab', scene: 'kiln', skill: 0.85, hp: 26,
+      say: 'Hold still. I have only lost two patients.', win: 'I will need more glue.', lose: 'Clean cut. No scar.',
+      deck: ['crab1', 'crab2', 'crab3', 'cran1', 'cran2', 'cran3', 'wyrm1', 'wyrm2', 'snai2', 'mant3', 'blot3', 'stag2', 'cat3', 'ram3', 'kiln2'] },
+    { id: 'binder', name: 'The Binder', title: 'who sewed the book shut', c: 'bookwyrm', scene: 'night', skill: 1, hp: 28, boss: true,
+      say: 'Every story in here ends the same way.', win: 'Then turn the page.', lose: 'The end.',
+      deck: ['wyrm1', 'wyrm2', 'wyrm3', 'cran3', 'crab3', 'moth1', 'ram3', 'angl3', 'blot3', 'boar3', 'stum2', 'owl3', 'spid3', 'cat3', 'mant3'] }
+  ];
+
+  function rand(s) {
+    s.rng = (s.rng + 0x6D2B79F5) | 0;
+    let t = Math.imul(s.rng ^ (s.rng >>> 15), 1 | s.rng);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function shuffle(s, a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rand(s) * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function side(deck, hp) {
+    return { hp, max: hp, ink: [], st: {}, deck: deck.slice(), hand: [], used: [] };
+  }
+  function create({ seed = 1, a, b, hpA = RULES.hp, hpB = RULES.hp }) {
+    const s = { rng: seed | 0, round: 1, over: null, p: [side(a, hpA), side(b, hpB)] };
+    for (const p of s.p) { shuffle(s, p.deck); while (p.hand.length < RULES.hand) draw(s, p); }
+    return s;
+  }
+  function draw(s, p) {
+    if (!p.deck.length) { p.deck = shuffle(s, p.used); p.used = []; }
+    if (p.deck.length) p.hand.push(p.deck.pop());
+  }
+
+  const count = (p, i) => p.ink.reduce((n, x) => n + (x === i), 0);
+  function canPay(p, cost) {
+    let any = 0, need = 0;
+    for (const k in cost) {
+      if (k === 'B') { any = cost[k]; continue; }
+      if (count(p, k) < cost[k]) return false;
+      need += cost[k];
+    }
+    return p.ink.length >= need + any;
+  }
+  function pay(p, cost) {
+    for (const k in cost) {
+      if (k === 'B') continue;
+      for (let n = cost[k]; n > 0; n--) p.ink.splice(p.ink.indexOf(k), 1);
+    }
+    if (cost.B) p.ink.splice(0, cost.B);
+  }
+  const burstOf = c => c.fx.find(f => f.t === 'burst');
+  function canBurst(p, id) {
+    const b = burstOf(byId[id]);
+    return !!b && !p.st.daze && canPay(p, b.cost);
+  }
+
+  function addStatus(p, k, n) {
+    if (k === 'bleed' || k === 'ward') p.next[k] = (p.next[k] || 0) + n;
+    else p.next[k] = Math.max(p.next[k] || 0, n);
+  }
+
+  function resolve(s, picks) {
+    const log = [];
+    const ev = (k, o) => log.push({ k, ...o, hp: [s.p[0].hp, s.p[1].hp], ink: [s.p[0].ink.slice(), s.p[1].ink.slice()] });
+    const R = s.p.map((p, i) => {
+      const card = byId[picks[i].id];
+      p.next = {};
+      const r = {
+        i, p, card, z: card.z, bite: card.p + (p.st.rally || 0) - (p.st.sag || 0),
+        speed: card.s, prio: 0, pierce: false, drain: false, ward: p.st.ward || 0,
+        dazed: !!p.st.daze, burst: false, staggered: 0, first: false, struck: false
+      };
+      if (p.st.slow) r.prio -= 1;
+      if (p.st.quick) r.prio += 1;
+      return r;
+    });
+    R.forEach((r, i) => { r.foe = R[1 - i]; });
+    R.forEach((r, i) => {
+      const b = burstOf(r.card);
+      if (picks[i].burst && b && !r.dazed && canPay(r.p, b.cost)) { pay(r.p, b.cost); r.burst = true; }
+    });
+    ev('reveal', { cards: R.map(r => r.card.id), burst: R.map(r => r.burst), dazed: R.map(r => r.dazed) });
+
+    const hurt = (r, n, why) => {
+      if (n <= 0) return;
+      r.p.hp = Math.max(0, r.p.hp - n);
+      ev('hurt', { who: r.i, n, why });
+    };
+    const test = (r, c) => c === 'behind' ? r.p.hp < r.foe.p.hp : c === 'low' ? r.p.hp <= 8 : c === 'first' ? r.first : true;
+    const run = (r, f) => {
+      if (r.dazed || (f.if && !test(r, f.if))) return;
+      for (const [op, x, y] of f.do) {
+        if (op === 'bite') { r.bite += x; ev('buff', { who: r.i, what: 'bite', n: x }); }
+        else if (op === 'bitePer') { const n = Math.min(3, count(r.p, x)); if (n) { r.bite += n; ev('buff', { who: r.i, what: 'bite', n }); } }
+        else if (op === 'pierce') { r.pierce = true; ev('buff', { who: r.i, what: 'pierce' }); }
+        else if (op === 'drain') { r.drain = true; ev('buff', { who: r.i, what: 'drain' }); }
+        else if (op === 'form') { r.z = x; ev('form', { who: r.i, z: x }); }
+        else if (op === 'first') { r.prio += 2; ev('buff', { who: r.i, what: 'first' }); }
+        else if (op === 'hurt') hurt(r, x, 'self');
+        else if (op === 'jab') hurt(r.foe, x, 'jab');
+        else if (op === 'heal') {
+          const n = Math.min(x, r.p.max - r.p.hp);
+          if (n > 0 && r.p.hp > 0) { r.p.hp += n; ev('heal', { who: r.i, n }); }
+        }
+        else if (op === 'ink') { for (let k = 0; k < y; k++) gain(r, x); ev('ink', { who: r.i, c: x, n: y }); }
+        else if (op === 'spill') { const n = Math.min(x, r.foe.p.ink.length); if (n) { r.foe.p.ink.splice(-n, n); ev('spill', { who: 1 - r.i, n }); } }
+        else if (op === 'steal') { if (r.foe.p.ink.length) { const c = r.foe.p.ink.pop(); gain(r, c); ev('steal', { who: r.i, c }); } }
+        else if (op === 'stagger') { if (!r.foe.struck) { r.foe.staggered += x; ev('stagger', { who: 1 - r.i, n: x }); } }
+        else if (op === 'me' || op === 'foe') {
+          const t = op === 'me' ? r : r.foe;
+          if (op === 'me' && x === 'ward' && f.t === 'burst') { r.ward += y; ev('buff', { who: r.i, what: 'ward', n: y }); }
+          else { addStatus(t.p, x, y); ev('status', { who: t.i, st: x, n: y }); }
+        }
+      }
+    };
+    const gain = (r, c) => { r.p.ink.push(c); if (r.p.ink.length > RULES.ink) r.p.ink.shift(); };
+
+    for (const r of R) for (const f of r.card.fx) if (f.t === 'show') run(r, f);
+    for (const r of R) if (r.burst) for (const f of r.card.fx) if (f.t === 'burst') run(r, f);
+
+    const d = (R[0].prio - R[1].prio) || (R[0].speed - R[1].speed);
+    const order = d > 0 ? [[R[0]], [R[1]]] : d < 0 ? [[R[1]], [R[0]]] : [[R[0], R[1]]];
+    if (d) order[0][0].first = true;
+    ev('order', { first: d > 0 ? 0 : d < 0 ? 1 : -1 });
+
+    for (const group of order) {
+      if (R.some(r => r.p.hp <= 0)) break;
+      const out = group.map(r => {
+        const eff = Math.max(0, r.bite - r.staggered);
+        let dmg = 0, landed = 0, blocked = 0;
+        const rows = [];
+        for (let i = 0; i < 4; i++) {
+          if (r.z[i] !== 'F') { rows.push(null); continue; }
+          const o = r.foe.z[i];
+          if (o === 'G' && !r.pierce) { rows.push({ r: 'guard', n: 0 }); blocked++; }
+          else if (o === 'F') { const n = Math.ceil(eff / 2); rows.push({ r: 'clash', n }); dmg += n; landed++; }
+          else { rows.push({ r: 'clean', n: eff }); dmg += eff; landed++; }
+        }
+        return { r, rows, raw: dmg, landed, blocked, eff };
+      });
+      for (const o of out) {
+        const w = Math.min(o.raw, o.r.foe.ward);
+        o.r.foe.ward -= w;
+        o.dmg = o.raw - w;
+        o.warded = w;
+        o.r.struck = true;
+        o.r.foe.p.hp = Math.max(0, o.r.foe.p.hp - o.dmg);
+        ev('strike', { who: o.r.i, rows: o.rows, dmg: o.dmg, warded: w, eff: o.eff, z: [R[0].z, R[1].z] });
+      }
+      for (const o of out) {
+        if (o.dmg > 0) {
+          if (o.r.drain) { const n = Math.min(Math.ceil(o.dmg / 2), o.r.p.max - o.r.p.hp); if (n > 0 && o.r.p.hp > 0) { o.r.p.hp += n; ev('heal', { who: o.r.i, n }); } }
+          for (const f of o.r.card.fx) if (f.t === 'bite') run(o.r, f);
+        } else for (const f of o.r.card.fx) if (f.t === 'miss') run(o.r, f);
+        if (o.blocked > 0) for (const f of o.r.foe.card.fx) if (f.t === 'guard') run(o.r.foe, f);
+      }
+    }
+
+    if (s.p.every(p => p.hp > 0)) {
+      for (const r of R) if (r.p.st.bleed) hurt(r, 1, 'bleed');
+      const tear = s.round - RULES.tearFrom + 1;
+      if (tear > 0) for (const r of R) hurt(r, tear, 'tear');
+    }
+    for (const r of R) {
+      if (r.card.ink !== 'B') { gain(r, r.card.ink); ev('ink', { who: r.i, c: r.card.ink, n: 1, own: true }); }
+      const st = r.p.st, nx = r.p.next, keep = {};
+      if (st.bleed > 1) keep.bleed = st.bleed - 1;
+      if (st.daze > 1) keep.daze = st.daze - 1;
+      if (st.open > 1) keep.open = st.open - 1;
+      for (const k in nx) keep[k] = k === 'bleed' ? Math.min(4, (keep.bleed || 0) + nx[k]) : Math.max(keep[k] || 0, nx[k]);
+      r.p.st = keep;
+      delete r.p.next;
+      const at = r.p.hand.indexOf(r.card.id);
+      if (at >= 0) { r.p.hand.splice(at, 1); r.p.used.push(r.card.id); }
+    }
+    const [x, y] = s.p.map(p => p.hp);
+    if (x <= 0 || y <= 0) s.over = x > 0 ? 'a' : y > 0 ? 'b' : 'draw';
+    ev('end', { over: s.over });
+    return log;
+  }
+
+  function step(s, picks) {
+    const log = resolve(s, picks);
+    if (!s.over) {
+      s.round++;
+      for (const p of s.p) while (p.hand.length < RULES.hand) draw(s, p);
+    }
+    return log;
+  }
+
+  const lite = s => ({ rng: s.rng, round: s.round, over: null, p: s.p.map(p => ({ hp: p.hp, max: p.max, ink: p.ink.slice(), st: { ...p.st }, deck: [], hand: [], used: [] })) });
+  const HARM = { daze: 1.6, slow: .6, sag: 1.3, bleed: .9, open: .5 }, HELP = { quick: .6, rally: 1.5, ward: .8 };
+  function worth(p) {
+    let v = p.hp + Math.min(p.ink.length, 5) * .45;
+    for (const k in p.st) v += p.st[k] * ((HELP[k] || 0) - (HARM[k] || 0));
+    return v;
+  }
+  function score(s, me) {
+    if (s.over === 'draw') return -6;
+    if (s.over) return (s.over === 'a') === (me === 0) ? 60 : -60;
+    const a = s.p[me], b = s.p[1 - me];
+    return worth(a) - worth(b);
+  }
+  const options = (p, hand) => hand.flatMap(id => canBurst(p, id) ? [{ id, burst: false }, { id, burst: true }] : [{ id, burst: false }]);
+  const soft = (v, t) => { const m = Math.max(...v), e = v.map(x => Math.exp((x - m) / t)), n = e.reduce((a, b) => a + b, 0); return e.map(x => x / n); };
+
+  function think(s, me, skill, rnd) {
+    const p = s.p[me], foe = s.p[1 - me];
+    const mine = options(p, p.hand);
+    if (rnd() > .25 + skill * 1.2) return mine[Math.floor(rnd() * mine.length)];
+    let guess;
+    if (foe.st.open) guess = foe.hand.slice();
+    if (!guess) {
+      const gone = new Set(foe.used);
+      const inks = {};
+      for (const id of foe.hand) inks[byId[id].ink] = (inks[byId[id].ink] || 0) + 1;
+      guess = [foe.hand[0], foe.hand[0], foe.hand[0]];
+      for (const k in inks) {
+        const pool = CARDS.filter(c => c.ink === k && !gone.has(c.id) && c.id !== foe.hand[0]);
+        const want = Math.min(pool.length, (inks[k] - (byId[foe.hand[0]].ink === k ? 1 : 0)) * 3);
+        for (let n = 0; n < want; n++) guess.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0].id);
+      }
+    }
+    const theirs = options(foe, guess);
+    const M = mine.map(a => theirs.map(b => {
+      const c = lite(s);
+      resolve(c, me === 0 ? [a, b] : [b, a]);
+      return score(c, me);
+    }));
+    const avg = M.map(r => r.reduce((x, y) => x + y, 0) / r.length);
+    const mix = soft(avg, 1.5);
+    const reply = theirs.map((_, j) => -M.reduce((x, r, i) => x + r[j] * mix[i], 0));
+    const w = soft(reply, 3);
+    const lvl = skill * .6;
+    const val = M.map((r, i) => (1 - lvl) * avg[i] + lvl * r.reduce((x, y, j) => x + y * w[j], 0));
+    const q = soft(val, 3.2 - 2.4 * skill);
+    let roll = rnd();
+    for (let i = 0; i < q.length; i++) { roll -= q[i]; if (roll <= 0) return mine[i]; }
+    return mine[mine.length - 1];
+  }
+
+  function invariants(s) {
+    const bad = [];
+    for (const p of s.p) {
+      if (!Number.isFinite(p.hp) || p.hp < 0 || p.hp > p.max) bad.push('hp ' + p.hp);
+      if (p.ink.length > RULES.ink) bad.push('ink overflow');
+      const all = [...p.deck, ...p.hand, ...p.used];
+      if (all.length !== RULES.deck || new Set(all).size !== RULES.deck) bad.push('cards lost ' + all.length);
+      if (!s.over && p.hand.length !== RULES.hand) bad.push('hand ' + p.hand.length);
+      for (const k in p.st) if (!STATUS[k] || !(p.st[k] > 0)) bad.push('status ' + k);
+    }
+    return bad;
+  }
+
+  const INK = k => `{${k}}`;
+  function opText([op, x, y], t) {
+    const turns = n => n > 1 ? ` for ${n} rounds` : ' next round';
+    switch (op) {
+      case 'bite': return `+${x} Bite`;
+      case 'bitePer': return `+1 Bite per ${INK(x)} you still hold (max 3)`;
+      case 'pierce': return 'fangs go through guards';
+      case 'drain': return 'heal half the damage dealt';
+      case 'form': return 'grow a fang in every row';
+      case 'first': return 'strike first';
+      case 'hurt': return `lose ${x} HP`;
+      case 'jab': return `rival loses ${x} HP`;
+      case 'heal': return `heal ${x}`;
+      case 'ink': return `gain ${y > 1 ? y + ' ' : ''}${INK(x)}`;
+      case 'spill': return `rival spills ${x} ink`;
+      case 'steal': return 'steal 1 ink';
+      case 'stagger': return x > 5 ? 'if the rival has yet to strike, their Bite is 0' : `if the rival has yet to strike, their Bite is -${x}`;
+      case 'me': return x === 'ward' ? (t === 'burst' ? `block ${y} damage this round` : `block ${y} damage next round`)
+        : x === 'rally' ? `+${y} Bite next round` : 'strike first next round';
+      case 'foe': return x === 'daze' ? `rival's card text is blank${turns(y)}`
+        : x === 'slow' ? 'rival strikes last next round'
+        : x === 'sag' ? `rival has -${y} Bite next round`
+        : x === 'bleed' ? `rival frays 1 HP a round for ${y} round${y > 1 ? 's' : ''}`
+        : `see the rival's hand${turns(y)}`;
+    }
+  }
+  const LEAD = { bite: 'On bite', guard: 'On guard', show: 'On reveal', miss: 'On miss', burst: 'Burst' };
+  const COND = { behind: ', if you have less HP', low: ', at 8 HP or less', first: ', if you struck first' };
+  function text(c) {
+    return c.fx.map(f => {
+      let lead = LEAD[f.t] + (f.if ? COND[f.if] : '');
+      const body = f.do.map(o => opText(o, f.t)).join(', then ');
+      return { t: f.t, lead, cost: f.cost ? Object.entries(f.cost).flatMap(([k, n]) => Array(n).fill(k)) : null, body: body[0].toUpperCase() + body.slice(1) + '.' };
+    });
+  }
+
+  return { INKS, RULES, STATUS, CARDS, byId, NAMES, STARTER, STARTER_EXTRA, RIVALS, create, step, resolve, think, canBurst, burstOf, invariants, text, rand, shuffle, count };
+})();
+if (typeof module !== 'undefined') module.exports = Sim;

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dogear Duel</title>
+<meta name="claude:search" content="Dogear Duel is an original single-player card battle game played in a pop-up storybook. Pick a card in secret, reveal together, and compare fangs and guards row by row while paper creatures fold up out of the page. Collect 60 cards, build a 15-card deck and beat seven rivals. Also: pop-up duel, trading card game, TCG, simultaneous-reveal card battler.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@600;800&family=Nunito:wght@600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="arena" aria-hidden="true"></canvas>
+<div id="fallback" hidden><img alt=""><img alt=""></div>
+<div id="app"></div>
+<div id="fly" aria-hidden="true"></div>
+<div id="modal"></div>
+<div id="live" class="sr" aria-live="polite"></div>
+<script src="sim.js"></script>
+<script src="art.js"></script>
+<script src="audio.js"></script>
+<script type="module" src="game.js"></script>
+</body>
+</html>
