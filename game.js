@@ -2,18 +2,51 @@ import { makeArena } from './arena.js';
 
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), modal = $('#modal'), fly = $('#fly');
-const { byId, NAMES, RIVALS, RULES, STATUS, INKS } = Sim;
-const KEY = 'dogear.v1';
-const fresh = () => ({ v: 1, owned: [...Sim.STARTER, ...Sim.STARTER_EXTRA], decks: [Sim.STARTER.slice(), Sim.STARTER.slice(), Sim.STARTER.slice()], cur: 0, beat: {}, wins: 0, losses: 0, fresh: [], seen: false, all: false, set: { music: 55, sfx: 80, speed: 1, calm: matchMedia('(prefers-reduced-motion: reduce)').matches }, duel: null });
-let save = fresh();
-try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === 1) save = { ...save, ...j, set: { ...save.set, ...j.set } }; } catch (e) {}
-save.owned = save.owned.filter(i => byId[i]);
-save.decks = save.decks.map(d => { const k = [...new Set(d)].filter(i => byId[i]); return k; });
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
-const owned = () => save.all ? Sim.CARDS.map(c => c.id) : save.owned;
-const deck = () => save.decks[save.cur];
-const rivalOf = id => RIVALS.find(r => r.id === id);
+const { byId, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY } = Sim;
+const KEY = 'dogear.v2';
 const rnd = Math.random;
+const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const old = read('dogear.v1');
+const newBook = (keep = {}) => {
+  const d = Sim.starter(rnd);
+  return { v: 2, own: Object.fromEntries(d.map(i => [i, 1])), bank: 0, run: 0, live: false, stage: 0, vol: 0, best: 0, free: 0, runs: 0, clears: 0, wins: 0, losses: 0, packs: 0, decks: [d, [], []], pdecks: [d.slice(), [], []], cur: 0, fresh: [], seen: false, all: false, duel: null, pduel: null, ...keep };
+};
+let save = newBook({ set: { music: 55, sfx: 80, speed: 1, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, ...old?.set } });
+const kept = read(KEY);
+if (kept?.v === 2) save = { ...save, ...kept, set: { ...save.set, ...kept.set } };
+const has = id => save.all ? RULES.copies : save.own[id] || 0;
+const inDeck = (d, id) => d.reduce((n, x) => n + (x === id), 0);
+const decks = () => save.all ? save.pdecks : save.decks;
+const deck = () => decks()[save.cur];
+const slot = () => save.all ? 'pduel' : 'duel';
+const tidy = () => { save.decks = save.decks.map(d => d.filter((id, i) => byId[id] && inDeck(d.slice(0, i), id) < Math.min(RULES.copies, save.own[id] || 0))); };
+tidy();
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
+store();
+
+const funds = () => save.run + save.bank;
+const spend = n => { const c = Math.min(save.run, n); save.run -= c; save.bank -= n - c; };
+const legal = () => Sim.usable(save.own);
+const reach = () => legal() + 3 * (save.free + Math.floor((funds() + overPay()) / ECON.price));
+const between = () => !save.all && save.live && !save.duel;
+const canCash = () => between() && save.stage > 0;
+function endRun(why) {
+  const e = { why, at: save.stage, coins: save.run, left: legal(), pity: 0 };
+  if (why === 'lost' && ECON.lossTakesRunCoins) e.gone = save.run; else save.bank += save.run;
+  save.run = 0; save.live = false; save.duel = null; save.stage = 0; save.runs++;
+  if (why === 'clear') { save.vol++; save.clears++; } else if (why === 'lost') save.vol = 0;
+  if (e.left < RULES.deck) { e.pity = ECON.pity; save.free += ECON.pity; }
+  store();
+  return e;
+}
+function checkRun() {
+  if (save.all || save.duel || reach() >= RULES.deck) return null;
+  if (save.live) return endRun('short');
+  while (reach() < RULES.deck) save.free++;
+  store();
+  return null;
+}
+const rivalOf = id => RIVALS.find(r => r.id === id);
 
 let arena, screen = '', duel = null;
 
@@ -32,11 +65,22 @@ const tab = k => `<svg viewBox="0 0 40 72">${TAB[k]}</svg>`;
 const tabs = z => [...z].map(tab).join('');
 const inky = s => s.replace(/\{(\w)\}/g, (_, k) => Art.ink(k, 18));
 const words = c => Sim.text(c).map(f => `<p><b>${f.lead}${f.cost ? ' ' + f.cost.map(k => Art.ink(k, 18)).join('') : ''}:</b> ${inky(f.body)}</p>`).join('');
-const plain = c => `${c.n}, ${NAMES[c.c]}, ${INKS[c.ink].name}, Bite ${c.p}, Speed ${c.s}. Rows: ${[...c.z].map(k => ({ F: 'fang', G: 'guard', '.': 'empty' })[k]).join(', ')}. ${Sim.text(c).map(f => f.lead + ': ' + f.body.replace(/\{(\w)\}/g, (_, k) => INKS[k].name + ' ink')).join(' ')}`;
+const plain = c => `${c.n}, ${RARITY[c.r]} ${NAMES[c.c]}, ${INKS[c.ink].name}, Bite ${c.p}, Speed ${c.s}. Rows: ${[...c.z].map(k => ({ F: 'fang', G: 'guard', '.': 'empty' })[k]).join(', ')}. ${Sim.text(c).map(f => f.lead + ': ' + f.body.replace(/\{(\w)\}/g, (_, k) => INKS[k].name + ' ink')).join(' ')}`;
+const GEM = {
+  C: '<circle cx="12" cy="12" r="7" fill="#8b8175"/>',
+  U: '<path d="M12 2 L22 12 L12 22 L2 12Z" fill="#2a7fb8"/>',
+  R: '<path d="M12 1 L15.300 8.400 L23 9.200 L17.200 14.500 L18.900 22.400 L12 18.300 L5.100 22.400 L6.800 14.500 L1 9.200 L8.700 8.400Z" fill="#e59a12"/>'
+};
+const gem = k => `<svg class="gem" viewBox="0 0 24 24" aria-hidden="true"><g stroke="#fffaf0" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${GEM[k]}</g></svg>`;
+const COIN = '<svg class="coin" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17.500" r="14" fill="#a86a08"/><circle cx="16" cy="15" r="14" fill="#f2b632"/><circle cx="16" cy="15" r="10.500" fill="none" stroke="#c98612" stroke-width="2"/><path d="M11 9 H18 L22 13 V21 H11Z" fill="#fffaf0"/><path d="M18 9 V13 H22Z" fill="#a86a08"/></svg>';
+const coins = n => `<b class="amt">${COIN}${n}</b>`;
+const purseTag = () => save.all ? '<span class="purses"><span class="purse panel">Practice</span></span>' : `<span class="purses">${save.live ? `<span class="purse risk panel" aria-label="${save.run} coins from this run">${COIN}<b>${save.run}</b><small>this run</small></span>` : ''}<span class="purse panel" aria-label="${save.bank} coins banked">${COIN}<b>${save.bank}</b><small>banked</small></span></span>`;
+const repurse = () => { const e = $('.purses'); if (e) e.outerHTML = purseTag(); };
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function card(id, { side = 'r', tag = 'button', cls = '', attr = '' } = {}) {
   const c = byId[id];
-  return `<${tag} class="card ${side} ink-${c.ink} ${cls}" data-id="${id}" ${tag === 'button' ? 'type="button"' : ''} aria-label="${plain(c)}" ${attr}>
-<div class="stock"><div class="h">${Art.ink(c.ink, 20)}<b>${c.n}</b></div><div class="pic"><img alt="" data-art="${id}"><span>${NAMES[c.c]}</span></div>
+  return `<${tag} class="card ${side} ink-${c.ink} r-${c.r} ${cls}" data-id="${id}" ${tag === 'button' ? 'type="button"' : ''} aria-label="${plain(c)}" ${attr}>
+<div class="stock"><div class="h">${Art.ink(c.ink, 20)}<b>${c.n}</b></div><div class="pic"><img alt="" data-art="${id}"><span>${NAMES[c.c]}</span>${gem(c.r)}</div>
 <div class="stat"><span><i class="lg">Bite </i><i class="sm"><svg viewBox="0 0 12 13"><path d="M1 1 L11 6.500 L1 12Z" fill="#fff"/></svg></i>${c.p}</span><span><i class="lg">Speed </i><i class="sm"><svg viewBox="0 0 12 13"><path d="M7 0 L1 7.500 H5 L4 13 L11 5 H7Z" fill="#fff"/></svg></i>${c.s}</span></div>
 <div class="tx">${words(c) || '<p><em>No tricks. Just teeth.</em></p>'}</div></div><div class="tabs">${tabs(c.z)}</div></${tag}>`;
 }
@@ -63,7 +107,7 @@ function title() {
   Sound.play('title');
   const word = 'Dogear Duel';
   html(app, `<main class="title"><h1 class="logo" aria-label="${word}">${[...word].map((c, i) => c === ' ' ? '<i></i>' : `<span aria-hidden="true" style="--r:${[-5, 3, -2, 5, -4, 3, 0, -4, 4, -3, 5][i]}deg;--y:${[2, -3, 3, 0, -2, 3, 0, -2, 3, -3, 1][i]}%;--d:${.06 * i}s">${c}</span>`).join('')}</h1>
-<nav class="menu"><button class="btn go" data-go="${save.duel ? 'resume' : 'rivals'}">${save.duel ? 'Resume duel' : 'Duel'}</button>${save.duel ? '<button class="btn" data-go="rivals">Rivals</button>' : ''}<button class="btn" data-go="deck">Cards and deck</button><button class="btn" data-go="how">How to play</button><button class="btn" data-go="set">Settings</button></nav></main>`);
+<div class="foot2">${purseTag()}<nav class="menu"><button class="btn go" data-go="${save[slot()] ? 'resume' : 'rivals'}">${save[slot()] ? 'Resume duel' : save.live ? 'Continue run' : 'New run'}</button><button class="btn" data-go="shop">Vending machine</button><button class="btn" data-go="deck">Cards and deck</button><button class="btn" data-go="how">How to play</button><button class="btn" data-go="set">Settings</button></nav></div></main>`);
   arena.lift(.02); arena.scene('meadow');
   const me = parade;
   (async () => {
@@ -78,50 +122,194 @@ function title() {
   })();
 }
 
+const portrait = c => Object.keys(byId).find(k => byId[k].c === c);
 function rivals() {
+  const e = checkRun();
   screen = 'rivals'; parade++;
   Sound.play('title');
-  const reach = RIVALS.findIndex(r => !save.beat[r.id]);
-  html(app, `<main class="page"><div class="wrap"><div class="hd"><h2>Choose a rival</h2><button class="btn" data-go="deck">Edit deck</button><button class="btn" data-go="title">Back</button></div><div class="rivals">${RIVALS.map((r, i) => {
-    const open = save.all || reach < 0 || i <= reach, S = Art.SCENES[r.scene];
-    return `<button class="rv panel" data-duel="${r.id}" ${open ? '' : 'disabled'}><div class="sc" style="background:${S.sky};--g:${S.page}"><img alt="" data-art="${Object.keys(byId).find(k => byId[k].c === r.c)}"></div><div class="bd"><h3>${open ? r.name : 'Not met yet'}</h3><p>${open ? `${r.title}, ${r.hp} HP` : `Beat ${RIVALS[i - 1].name} first`}</p></div>${save.beat[r.id] ? `<span class="dn">Beaten${save.beat[r.id] > 1 ? ' ' + save.beat[r.id] + ' times' : ''}</span>` : ''}</button>`;
+  const d = deck().length;
+  html(app, `<main class="page"><div class="wrap"><div class="hd"><h2>${save.all ? 'Practice' : save.vol ? `Volume ${save.vol + 1}` : 'The climb'}</h2>${purseTag()}${canCash() ? '<button class="btn" data-cash>Cash out</button>' : ''}<button class="btn" data-go="shop">Vending machine</button><button class="btn" data-go="deck">Edit deck</button><button class="btn" data-go="title">Back</button></div>
+<p class="note">${save.all ? 'Every card and rival is open. Nothing here is won or lost.' : `${d < RULES.deck ? `Your deck has ${d} of ${RULES.deck} cards. Fill it before the next duel. ` : ''}${save.live ? `Lose a duel and the run ends, and the coins from this run are gone.${canCash() ? ' Cash out to bank them.' : ''}` : 'Beat all seven in one run.'}${save.vol ? ` Rivals have ${save.vol * 4} more HP and rarer cards, and pay more.` : ''}`}</p>
+<div class="rivals">${RIVALS.map((r, i) => {
+    const on = save.all || i === save.stage, met = save.all || i <= Math.max(save.best, save.stage), S = Art.SCENES[r.scene], done = !save.all && i < save.stage;
+    return `<button class="rv panel ${on && !save.all ? 'next' : ''} ${met ? '' : 'dark'}" data-duel="${r.id}" ${on ? '' : 'disabled'}><div class="sc" style="background:${S.sky};--g:${S.page}"><img alt="" data-art="${portrait(r.c)}"></div><div class="bd"><h3>${met ? r.name : 'Not met yet'}</h3><p>${met ? `${r.title}, ${r.hp + save.vol * 4} HP` : `Rival ${i + 1} of ${RIVALS.length}`}</p>${done || save.all ? '' : `<p class="pay">Pays ${coins(Sim.purse(i, save.vol))}</p>`}</div>${done ? '<span class="dn">Beaten</span>' : on && !save.all ? `<span class="dn up">${save.duel ? 'Resume' : 'Up next'}</span>` : ''}</button>`;
   }).join('')}</div></div></main>`);
+  $('.rv.next')?.scrollIntoView({ block: 'nearest' });
+  if (e) runOver(e);
+}
+function cashOut() { if (!canCash()) return; click('coin'); const e = endRun('cash'); rivals(); runOver(e); }
+function endText(e) {
+  const beat = e.at ? `You beat ${plural(e.at, 'rival')}. ` : '';
+  const t = {
+    lost: `${beat}${e.gone ? `The ${plural(e.gone, 'coin')} from this run ${e.gone === 1 ? 'is' : 'are'} gone.` : 'No coins from this run were at stake.'}`,
+    short: `${beat}You have ${plural(e.left, 'usable card')} left and not enough coins to get back to ${RULES.deck}. ${e.coins ? `You keep all ${plural(e.coins, 'coin')} from this run.` : ''}`,
+    cash: `${beat}${plural(e.coins, 'coin')} went into your bank.`,
+    clear: `You beat all seven rivals and banked ${plural(e.coins, 'coin')}. The next run is volume ${save.vol + 1}, with tougher rivals that pay more.`
+  }[e.why];
+  return `<p>${t}</p>${e.pity ? `<p>You can't fill a ${RULES.deck}-card deck, so the vending machine owes you <b>${e.pity} free packs</b>.</p>` : `<p>Your ${plural(e.left, 'usable card')} carry over to the next run.</p>`}`;
+}
+const endMenu = e => `<div class="menu">${save.free ? '<button class="btn go" data-go="shop">Open free packs</button>' : '<button class="btn go" data-go="rivals">New run</button>'}<button class="btn" data-go="deck">Edit deck</button>${save.free ? '' : '<button class="btn" data-go="shop">Vending machine</button>'}</div>`;
+function runOver(e) {
+  modal.dataset.lock = 1;
+  open(`<div class="res" style="margin:auto"><h2>${{ cash: 'Cashed out', clear: 'The book is open' }[e.why] || 'Run over'}</h2>${endText(e)}${endMenu(e)}</div>`);
 }
 
 let filt = 'all';
+const used = id => Math.max(...save.decks.map(d => inDeck(d, id)));
+const why = id => { const n = save.own[id] || 0; return save.duel ? 'Finish your duel first' : n <= Math.max(1, used(id)) ? 'All copies are in a deck' : n <= RULES.copies && legal() <= RULES.deck ? `You need ${RULES.deck} cards` : ''; };
+const spare = id => !save.all && save.own[id] > 1 && !why(id);
+const over = () => Object.keys(save.own).filter(i => save.own[i] > RULES.copies);
+const overPay = () => over().reduce((n, i) => n + (save.own[i] - RULES.copies) * ECON.shred[byId[i].r], 0);
+const overBtn = () => !save.all && !save.duel && overPay() ? `<button class="btn" data-over id="over">Shred extras past ${RULES.copies}, get ${coins(overPay())}</button>` : '';
+function entry(c) {
+  const own = save.own[c.id] || 0, n = inDeck(deck(), c.id), top = Math.min(RULES.copies, has(c.id));
+  return `<div class="own">${card(c.id, { cls: (n ? 'in' : '') + (save.fresh.includes(c.id) ? ' new' : ''), attr: `data-put="${c.id}" id="g-${c.id}"` })}
+<div class="ct"><button data-cut="${c.id}" id="c-${c.id}" aria-label="Take out ${c.n}" ${n ? '' : 'disabled'}>&minus;</button><span><b>${n}</b> in deck<small>${save.all ? 'All unlocked' : `You own ${own}`}</small></span><button data-put="${c.id}" id="p-${c.id}" aria-label="Add ${c.n}" ${n < top ? '' : 'disabled'}>+</button></div>
+${!save.all && own > 1 ? `<button class="sh" data-shred="${c.id}" id="s-${c.id}" ${spare(c.id) ? '' : 'disabled'} aria-label="Shred one ${c.n} for ${plural(ECON.shred[c.r], 'coin')}">${spare(c.id) ? `Shred one, get ${coins(ECON.shred[c.r])}` : why(c.id)}</button>` : ''}</div>`;
+}
 function builder() {
   screen = 'deck'; parade++;
-  const own = new Set(owned()), nw = new Set(save.fresh);
-  const list = Sim.CARDS.filter(c => filt === 'all' || (filt === 'in' ? deck().includes(c.id) : c.ink === filt));
-  const y = $('.page')?.scrollTop || 0, d = deck();
+  const d = deck();
+  const list = Sim.CARDS.filter(c => filt === 'all' || (filt === 'in' ? d.includes(c.id) : filt === 'dup' ? save.own[c.id] > 1 : c.ink === filt));
+  const y = $('.page')?.scrollTop || 0, found = Object.keys(save.own).length;
   const cnt = k => d.filter(i => byId[i].ink === k).length;
-  html(app, `<main class="page"><div class="wrap"><div class="hd"><h2>Cards and deck</h2><button class="btn go" data-go="rivals">To the duel</button><button class="btn" data-go="title">Back</button></div>
-<div class="build"><div><div class="filt" role="group" aria-label="Filter cards">${[['all', 'All'], ['in', 'In deck'], ...Object.keys(INKS).map(k => [k, Art.ink(k, 18) + INKS[k].name])].map(([k, t]) => `<button class="chip" id="f-${k}" data-filt="${k}" aria-pressed="${filt === k}">${t}</button>`).join('')}</div>
-<div class="grid">${list.map(c => own.has(c.id) ? card(c.id, { cls: (d.includes(c.id) ? 'in' : '') + (nw.has(c.id) ? ' new' : ''), attr: `data-put="${c.id}" id="g-${c.id}" aria-pressed="${d.includes(c.id)}"` }) : `<div class="hid" title="Win duels to find this card">${back(c.ink)}</div>`).join('')}</div></div>
+  const rows = Sim.CARDS.filter(c => d.includes(c.id));
+  html(app, `<main class="page"><div class="wrap"><div class="hd"><h2>Cards and deck</h2>${purseTag()}<button class="btn go" data-go="rivals">To the duel</button>${canCash() ? '<button class="btn" data-cash>Cash out</button>' : ''}<button class="btn" data-go="shop">Vending machine</button><button class="btn" data-go="title">Back</button></div>
+<div class="build"><div><div class="filt" role="group" aria-label="Filter cards">${[['all', 'All'], ['in', 'In deck'], ['dup', 'Duplicates'], ...Object.keys(INKS).map(k => [k, Art.ink(k, 18) + INKS[k].name])].map(([k, t]) => `<button class="chip" id="f-${k}" data-filt="${k}" aria-pressed="${filt === k}">${t}</button>`).join('')}</div>
+${list.length ? '' : `<p class="note">${filt === 'dup' ? 'No duplicates yet. Booster packs can hold cards you already own.' : 'No cards here yet.'}</p>`}
+<div class="grid">${list.map(c => has(c.id) ? entry(c) : `<div class="own hid" title="Not found yet. Look in booster packs.">${back(c.ink)}<div class="ct"><span>Not found<small>${gem(c.r)} ${RARITY[c.r]}</small></span></div></div>`).join('')}</div></div>
 <aside class="side panel"><h3><span>Deck ${save.cur + 1}</span><span style="${d.length === RULES.deck ? '' : 'color:var(--red)'}">${d.length} of ${RULES.deck}</span></h3>
 <div class="two" style="margin-top:10px">${[0, 1, 2].map(i => `<button class="chip" id="slot-${i}" data-slot="${i}" aria-pressed="${save.cur === i}" style="flex:1;justify-content:center;background:#f0e6d3" aria-label="Deck ${i + 1}">${i + 1}</button>`).join('')}</div>
-<div class="list">${d.slice().sort((a, b) => 'ETHDB'.indexOf(byId[a].ink) - 'ETHDB'.indexOf(byId[b].ink)).map(i => `<button data-put="${i}" id="l-${i}" aria-label="Remove ${byId[i].n}">${Art.ink(byId[i].ink, 17)}<span>${byId[i].n}</span><small>Bite ${byId[i].p}</small></button>`).join('')}</div>
-<p style="margin:0 0 10px;font-size:15px;color:var(--soft)">${own.size} of ${Sim.CARDS.length} cards found. ${cnt('B') > 9 ? 'Bare cards give no ink, so bursts will be rare.' : 'Fewer ink colours means more bursts.'}</p>
-<div class="two"><button class="btn" data-auto id="auto">Fill for me</button><button class="btn" data-clear id="clear">Clear</button></div></aside></div></div></main>`);
+<div class="list">${rows.map(c => `<button data-cut="${c.id}" id="l-${c.id}" aria-label="Take out one ${c.n}">${Art.ink(c.ink, 17)}<span>${c.n}</span>${gem(c.r)}<small>x${inDeck(d, c.id)}</small></button>`).join('')}</div>
+<p style="margin:0 0 10px;font-size:15px;color:var(--soft)">${save.all ? 'Practice deck.' : `You own ${plural(Object.values(save.own).reduce((a, b) => a + b, 0), 'card')}, ${found} different.`} ${cnt('B') > 9 ? 'Bare cards give no ink, so bursts will be rare.' : `Up to ${RULES.copies} copies of a card. Fewer ink colours means more bursts.`}</p>
+<div class="two"><button class="btn" data-auto id="auto">Fill for me</button><button class="btn" data-clear id="clear">Clear</button>${overBtn()}</div></aside></div></div></main>`);
   $('.page').scrollTop = y;
 }
 function put(id) {
-  const d = deck(), i = d.indexOf(id);
-  if (i >= 0) { d.splice(i, 1); click('fold'); }
-  else if (d.length >= RULES.deck) { click('no'); return toast('Your deck is full. Take a card out first.'); }
-  else { d.push(id); click('flip'); }
+  const d = deck(), n = inDeck(d, id), top = Math.min(RULES.copies, has(id));
+  if (n >= top) { click('no'); return toast(n === RULES.copies ? `A deck holds up to ${RULES.copies} copies of a card.` : `${n > 1 ? `All ${n} copies are` : 'Your only copy is'} in the deck.`); }
+  if (d.length >= RULES.deck) { click('no'); return toast('Your deck is full. Take a card out first.'); }
+  d.push(id); click('flip');
   save.fresh = save.fresh.filter(x => x !== id);
   store(); redraw();
 }
-function redraw() { const f = document.activeElement?.id; builder(); if (f) document.getElementById(f)?.focus({ preventScroll: true }); }
+function cut(id) { const d = deck(), i = d.lastIndexOf(id); if (i < 0) return; d.splice(i, 1); click('fold'); store(); redraw(); }
+function shred(id) {
+  if (!spare(id)) return click('no');
+  save.own[id]--; save.bank += ECON.shred[byId[id].r]; store();
+  click('shred'); redraw(); toast(`Shredded one ${byId[id].n} for ${plural(ECON.shred[byId[id].r], 'coin')}.`);
+}
+function shredOver() {
+  const n = overPay(); if (!n || save.duel) return;
+  for (const i of over()) save.own[i] = RULES.copies;
+  save.bank += n; store(); click('shred'); redraw(); toast(`Shredded the extras for ${plural(n, 'coin')}.`);
+}
+function redraw() {
+  const f = document.activeElement?.id; (screen === 'shop' ? shop : builder)();
+  const e = f && document.getElementById(f); if (e) (e.disabled ? e.closest('.own')?.querySelector('button') : e)?.focus({ preventScroll: true });
+}
 function auto() {
-  const own = owned(), d = deck(), n = {};
-  for (const i of own) if (byId[i].ink !== 'B') n[byId[i].ink] = (n[byId[i].ink] || 0) + 1 + d.includes(i) * .5;
+  const d = deck(), n = {}, own = Sim.CARDS.map(c => c.id).filter(has);
+  for (const i of own) if (byId[i].ink !== 'B') n[byId[i].ink] = (n[byId[i].ink] || 0) + Math.min(RULES.copies, has(i)) * ({ C: 1, U: 1.5, R: 2.5 })[byId[i].r] + inDeck(d, i) * .5;
   const best = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
-  const rank = i => (best.includes(byId[i].ink) ? 2 : 0) + (byId[i].ink === 'B' ? 1 : 0) + byId[i].p * .3 + rnd() * .6;
-  for (const i of own.filter(i => !d.includes(i)).sort((a, b) => rank(b) - rank(a))) if (d.length < RULES.deck) d.push(i);
+  const rank = i => ({ C: 0, U: 1.2, R: 3 })[byId[i].r] + (best.includes(byId[i].ink) ? 1.5 : 0) + (byId[i].ink === 'B' ? .8 : 0) + rnd() * .5;
+  const pool = own.flatMap(i => Array(Math.max(0, Math.min(RULES.copies, has(i)) - inDeck(d, i))).fill(i)).map(i => [i, rank(i)]).sort((a, b) => b[1] - a[1]);
+  for (const [i] of pool) if (d.length < RULES.deck) d.push(i);
   click('flip'); store(); redraw();
 }
+
+const PK = { E: ['#e4572e', '#a83218'], T: ['#2a7fb8', '#17527c'], H: ['#4c9141', '#2d5f28'], D: ['#7a55b3', '#4a2f78'] };
+const crimp = (y, s) => `M0 ${y} ${Array.from({ length: 10 }, (_, i) => `L${i * 10 + 5} ${y + s} L${i * 10 + 10} ${y}`).join(' ')}`;
+const wrapper = k => `<g class="pk"><g class="pk-b"><path d="M0 22 H100 V140 ${Array.from({ length: 10 }, (_, i) => `L${95 - i * 10} 146 L${90 - i * 10} 140`).join(' ')}Z" fill="${PK[k][0]}"/><path d="M0 126 H100 V140 H0Z" fill="${PK[k][1]}" opacity=".55"/><path d="M0 92 L100 58 V84 L0 118Z" fill="#fffaf0" opacity=".28"/><path d="M27 42 H60 L75 57 V108 H27Z" fill="#fffaf0"/><path d="M60 42 V57 H75Z" fill="${PK[k][1]}"/><path d="M36 66 L64 82 L36 98Z" fill="${PK[k][0]}"/></g><g class="pk-t"><path d="${crimp(0, -6)} V24 H0Z" fill="${PK[k][1]}"/><path d="M0 9 H100 M0 15 H100" stroke="#fffaf0" stroke-width="2" opacity=".5"/></g></g>`;
+const inks4 = 'ETHD';
+function machine() {
+  const spot = (x, y, i) => `<g transform="translate(${x} ${y}) scale(.58)" class="${i === 7 ? 'mp' : ''}">${wrapper(inks4[(i * 3 + save.packs) % 4])}</g>`;
+  return `<svg class="mach" viewBox="0 0 340 480" role="img" aria-label="Booster pack vending machine"><defs><clipPath id="mw"><rect x="32" y="82" width="206" height="272" rx="6"/></clipPath><clipPath id="mt"><rect x="52" y="378" width="166" height="62" rx="6"/></clipPath></defs>
+<path d="M30 462 H78 V476 H30Z M262 462 H310 V476 H262Z" fill="#2b2230"/>
+<path d="M14 20 Q14 8 28 7 L312 4 Q326 5 326 18 L329 452 Q329 465 316 466 L24 467 Q11 466 11 454Z" fill="#96240f"/>
+<path d="M14 14 Q14 4 28 3 L312 0 Q326 1 326 13 L328 444 Q328 457 316 458 L24 459 Q12 458 12 446Z" fill="#d8432b" stroke="#fffaf0" stroke-width="5" stroke-linejoin="round"/>
+<path d="M30 22 L310 18 L308 62 L32 64Z" fill="#fffaf0"/><text x="170" y="53" text-anchor="middle" font-family="Grandstander, sans-serif" font-weight="800" font-size="34" fill="#2b2230">Boosters</text>
+<rect x="26" y="76" width="218" height="284" rx="9" fill="#fffaf0"/><rect x="32" y="82" width="206" height="272" rx="6" fill="#33556f"/>
+<g clip-path="url(#mw)">${[0, 1, 2].map(r => `<path d="M32 ${171 + r * 90} H238 V${178 + r * 90} H32Z" fill="#7fa3bd"/>`).join('')}${Array.from({ length: 9 }, (_, i) => spot(42 + (i % 3) * 64, 87 + ((i / 3) | 0) * 90, i)).join('')}<path d="M52 82 H96 L44 354 H4Z M120 82 H134 L82 354 H68Z" fill="#fff" opacity=".14"/></g>
+<rect x="256" y="76" width="58" height="170" rx="7" fill="#fffaf0"/><rect x="265" y="86" width="40" height="30" rx="4" fill="#2b2230"/><text x="285" y="109" text-anchor="middle" font-family="Grandstander, sans-serif" font-weight="800" font-size="22" fill="#f2b632">${ECON.price}</text>
+${[0, 1, 2, 3, 4, 5].map(i => `<circle cx="${275 + (i % 2) * 20}" cy="${134 + ((i / 2) | 0) * 20}" r="7" fill="${['#e4572e', '#2a7fb8', '#4c9141', '#7a55b3', '#f2b632', '#8b8175'][i]}"/>`).join('')}
+<rect x="272" y="196" width="26" height="40" rx="5" fill="#cdbfa8"/><rect x="282" y="202" width="6" height="28" rx="3" fill="#2b2230"/>
+<rect x="46" y="372" width="178" height="74" rx="9" fill="#fffaf0"/><rect x="52" y="378" width="166" height="62" rx="6" fill="#2b2230"/>
+<g clip-path="url(#mt)"><g class="tp" transform="translate(66 384)"><g transform="rotate(90 55 27) translate(20 -26) scale(.72)">${wrapper(inks4[(21 + save.packs) % 4])}</g></g></g>
+<path d="M52 378 H218 V390 H52Z" fill="#7a1c0c"/>
+<g class="mc"><circle cx="285" cy="216" r="15" fill="#a86a08"/><circle cx="285" cy="214" r="15" fill="#f2b632"/><circle cx="285" cy="214" r="10" fill="none" stroke="#c98612" stroke-width="2.500"/></g></svg>`;
+}
+let vending = false;
+function shop() {
+  const e = checkRun();
+  screen = 'shop'; parade++;
+  Sound.play('title');
+  const ok = save.free > 0 || funds() >= ECON.price, short = ECON.price - funds(), need = RULES.deck - legal();
+  html(app, `<main class="page"><div class="wrap shopw"><div class="hd"><h2>Vending machine</h2>${purseTag()}<button class="btn" data-go="deck">Cards and deck</button><button class="btn" data-go="rivals">Rivals</button><button class="btn" data-go="title">Back</button></div>
+<div class="shop">${machine()}<div class="offer panel"><h3>Booster pack</h3><p>Three cards. You can pull cards you already own.</p>
+<ul><li>${gem('C')}<span>Two commons</span></li><li>${gem('U')}<span>Then an uncommon, 4 packs in 5</span></li><li>${gem('R')}<span>Or a rare, 1 pack in 5</span></li></ul>
+<button class="btn go buy" data-buy id="buy" ${ok ? '' : 'disabled'}>${save.free ? `Free pack, ${save.free} left` : `Buy a pack ${coins(ECON.price)}`}</button>
+<p class="hint">${need > 0 ? `<b>You need ${plural(need, 'more card')} to fill a deck.</b> ` : ''}${save.free ? '' : ok ? `You can afford ${plural(Math.floor(funds() / ECON.price), 'pack')}.${save.live ? ' Coins from this run are spent first.' : ''}` : `You need ${plural(short, 'more coin')}. Win duels or shred duplicates.`}</p>${overBtn()}</div></div></div></main>`);
+  if (e) runOver(e);
+}
+async function buy() {
+  if (vending) return;
+  const free = save.free > 0;
+  if (!free && funds() < ECON.price) return click('no');
+  vending = true;
+  const ink = inks4[(21 + save.packs) % 4], ids = Sim.pack(rnd), pulls = [];
+  if (free) save.free--; else spend(ECON.price);
+  save.packs++;
+  for (const id of ids) {
+    const n = save.own[id] = (save.own[id] || 0) + 1;
+    if (n === 1) save.fresh = [...save.fresh, id].slice(-24);
+    pulls.push({ id, n });
+  }
+  store();
+  repurse(); $('#buy').disabled = true;
+  const m = $('.mach');
+  if (!free) { m.classList.add('pay'); click('coin'); await arena.wait(620); }
+  m.classList.add('drop'); Sound.fx('fold');
+  await arena.wait(520); Sound.fx('drop');
+  await arena.wait(560);
+  vending = false;
+  if (screen !== 'shop') return;
+  shop(); rip(pulls, ink);
+}
+let pulls = [];
+function rip(p, ink) {
+  pulls = p.map(x => ({ ...x, up: false }));
+  modal.dataset.lock = 1;
+  open(`<div class="res rip"><h2>Booster pack</h2><button class="bigpack" data-rip aria-label="Tear the pack open"><svg viewBox="-8 -10 116 162">${wrapper(ink)}</svg></button><div class="menu"><button class="btn go" data-rip>Tear it open</button></div></div>`);
+  $('.dlg', modal).classList.add('wide');
+}
+async function tearOpen() {
+  const b = $('.bigpack'); if (!b || b.classList.contains('torn')) return;
+  b.classList.add('torn'); $('.rip .menu .btn').disabled = true;
+  Sound.fx('tear'); await arena.wait(560);
+  if (!b.isConnected) return;
+  html($('.rip'), `<h2>Booster pack</h2><div class="pulls">${pulls.map((x, i) => `<div class="pull" style="--i:${i}"><button class="turn" data-turn="${i}" aria-label="Turn over card ${i + 1}">${back('B', 'span')}</button><p class="cap"></p></div>`).join('')}</div><div class="menu"><button class="btn go" data-turn="all">Turn them over</button></div>`);
+  Sound.fx('flip'); $('[data-turn=all]').focus({ preventScroll: true });
+}
+function turnUp(i) {
+  const x = pulls[i], el = $$('.pull', modal)[i]; if (!x || x.up || !el) return;
+  x.up = true;
+  const c = byId[x.id], extra = x.n > RULES.copies;
+  html(el, `${card(x.id, { tag: 'div' })}<p class="cap">${gem(c.r)}<b>${RARITY[c.r]}</b><span>${x.n === 1 ? 'New card' : extra ? `Copy ${x.n}, worth ${plural(ECON.shred[c.r], 'coin')} shredded` : `You now own ${x.n}`}</span></p>`);
+  el.classList.add('up', 'g-' + c.r);
+  Sound.fx(c.r === 'R' ? 'rare' : c.r === 'U' ? 'good' : 'flip');
+  say(`${RARITY[c.r]}: ${plain(c)}`);
+  if (pulls.every(p => p.up)) {
+    const ok = save.free > 0 || funds() >= ECON.price;
+    $('.menu', modal).innerHTML = `${ok ? `<button class="btn go" data-more>${save.free ? `Next free pack, ${save.free} left` : `Buy another ${coins(ECON.price)}`}</button>` : ''}<button class="btn ${ok ? '' : 'go'}" data-go="deck">Edit deck</button><button class="btn" data-go="shop">Done</button>`;
+    $('.go', modal).focus({ preventScroll: true });
+  } else if (!el.contains(document.activeElement)) $('[data-turn]', modal)?.focus({ preventScroll: true });
+}
+async function turnAll() {
+  const b = $('[data-turn=all]'); if (b) b.disabled = true;
+  for (let i = 0; i < pulls.length; i++) if (!pulls[i].up) { turnUp(i); await arena.wait(i === 1 ? 620 : 360); if (!$('.pulls', modal)) return; }
+}
+
 let toastT;
 function toast(t) {
   $('.toast')?.remove();
@@ -142,7 +330,9 @@ function how(next) {
 <li>${Art.ink('E', 34)}<span><b>Ink.</b> Each coloured card you play leaves one drop. Spend drops on bursts.</span></li>
 <li><svg viewBox="0 0 40 40"><path d="M4 4 H24 L36 16 V36 H4Z" fill="#fffaf0" stroke="#5a4a5a" stroke-width="3"/><path d="M24 4 V16 H36Z" fill="#5a4a5a"/></svg><span><b>Dog-eared card.</b> The oldest card in each hand is face up to the other player. So is yours.</span></li>
 <li><svg viewBox="0 0 40 40"><path d="M23 2 L8 23 H19 L15 38 L32 16 H21Z" fill="#f2b632" stroke="#5a4a5a" stroke-width="2.500" stroke-linejoin="round"/></svg><span><b>Speed.</b> The faster card strikes first. A knockout stops the reply. Ties strike together.</span></li></ul>
-<p style="margin-top:14px">You start with ${RULES.hp} HP. From round ${RULES.tearFrom} the pages tear and both sides lose HP, so nobody can stall.</p>
+<p style="margin-top:14px"><b>The harder-hit card is shredded.</b> Whichever card costs its owner more HP in a clash is destroyed for good, from the deck and the collection. Equal damage shreds nothing. A duelist with no cards left loses, whatever their HP. Bleeding and torn pages don't count.</p>
+<p><b>Runs.</b> Wins pay coins. After each win you can cash out and bank them, or face the next rival. Lose, and the coins from the run are gone. Refill your deck to ${RULES.deck} between duels from your collection or the vending machine, with up to ${RULES.copies} copies of a card. If you can't, the run ends and you keep its coins. If a run leaves you short of a deck, you get ${ECON.pity} free packs.</p>
+<p>You start each duel with ${RULES.hp} HP. From round ${RULES.tearFrom} the pages tear and both sides lose HP, so nobody can stall.</p>
 <div class="menu"><button class="btn go" ${next ? `data-duel="${next}"` : 'data-close'}>${next ? 'Start the duel' : 'Got it'}</button></div>`);
 }
 function settings() {
@@ -152,21 +342,24 @@ function settings() {
 <label for="s-sfx">Sound effects</label><input type="range" id="s-sfx" min="0" max="100" value="${s.sfx}">
 <label for="s-speed">Duel speed</label><select id="s-speed">${[[.75, 'Slow'], [1, 'Normal'], [1.6, 'Fast'], [2.6, 'Very fast']].map(([v, t]) => `<option value="${v}" ${+s.speed === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
 <label for="s-calm">Less motion</label><input type="checkbox" id="s-calm" ${s.calm ? 'checked' : ''}>
-<label for="s-all">Unlock every card and rival</label><input type="checkbox" id="s-all" ${save.all ? 'checked' : ''}></div>
-<p style="margin:16px 0 0;font-size:15px;color:var(--soft)">Your cards are saved in this browser only.</p>
+<label for="s-all">Practice with every card and rival</label><input type="checkbox" id="s-all" ${save.all ? 'checked' : ''} ${screen === 'duel' ? 'disabled' : ''}></div>
+<p style="margin:16px 0 0;font-size:15px;color:var(--soft)">Your cards and coins are saved in this browser only.</p>
 <div class="menu"><button class="btn go" data-close>Done</button>${screen === 'duel' ? '<button class="btn" data-quit>Leave duel</button>' : '<button class="btn" data-reset>Start over</button>'}</div>`);
 }
 
 function start(id) {
   const r = rivalOf(id);
+  if (save[slot()] && !save.all) return GO.resume();
+  if (!save.all && r !== RIVALS[save.stage]) return rivals();
   if (deck().length !== RULES.deck) { modal.innerHTML = ''; toast(`Your deck needs ${RULES.deck} cards. It has ${deck().length}.`); return builder(); }
   modal.innerHTML = '';
-  begin(r, Sim.create({ seed: (rnd() * 2 ** 31) | 0, a: deck(), b: r.deck, hpB: r.hp }), true);
+  if (!save.all) { save.live = true; save.best = Math.max(save.best, save.stage); }
+  begin(r, Sim.create({ seed: (rnd() * 2 ** 31) | 0, a: deck(), b: Sim.rivalDeck(r, save.vol), hpB: r.hp + save.vol * 4 }), true);
 }
 function begin(r, s, intro) {
   screen = 'duel'; parade++;
   duel = { r, s, sel: null, busy: true, tip: !save.wins, n: Symbol() };
-  save.duel = { r: r.id, s }; store();
+  save[slot()] = { r: r.id, s, d: save.cur }; store();
   Sound.play(r.boss ? 'boss' : 'battle');
   html(app, `<main class="duel"><div class="bar"><section class="who panel" id="w0" aria-label="You"></section><div class="mid"><span class="rd"></span><button class="btn" data-go="set" aria-label="Menu">Menu</button></div><div><section class="who foe panel" id="w1" aria-label="${r.name}"></section><div class="rhand"></div></div></div>
 <div class="stage"><div class="say panel"></div></div>
@@ -188,7 +381,7 @@ function hud(hp, ink) {
   const { r, s } = duel;
   [0, 1].forEach(i => {
     const el = $('#w' + i), max = s.p[i].max;
-    if (!el.firstChild) el.innerHTML = `<div class="nm"><span>${i ? r.name : 'You'}</span><b></b></div><div class="hp"><i></i><i></i></div><div class="well"></div><div class="sts"></div>`;
+    if (!el.firstChild) el.innerHTML = `<div class="nm"><span>${i ? r.name : 'You'}</span><i class="left" title="Cards left"></i><b></b></div><div class="hp"><i></i><i></i></div><div class="well"></div><div class="sts"></div>`;
     $('.nm b', el).textContent = hp[i];
     el.classList.toggle('low', hp[i] <= 8);
     for (const b of $$('.hp i', el)) b.style.transform = `scaleX(${hp[i] / max})`;
@@ -202,9 +395,12 @@ function hud(hp, ink) {
     }
   });
 }
+const cards = p => p.hand.length + p.deck.length + p.used.length;
+const left = () => [0, 1].forEach(i => { const n = cards(duel.s.p[i]), e = $('#w' + i + ' .left'); e.innerHTML = `<svg viewBox="0 0 18 22" aria-hidden="true"><path d="M2 2 H11 L16 7 V20 H2Z" fill="#fffaf0" stroke="currentColor" stroke-width="2.500" stroke-linejoin="round"/></svg>${n}<span class="sr"> cards left</span>`; e.classList.toggle('few', n <= 4); });
 const GOOD = { rally: 1, ward: 1, quick: 1 };
 function status() {
   const { s } = duel;
+  left();
   [0, 1].forEach(i => {
     const st = s.p[i].st;
     $('#w' + i + ' .sts').innerHTML = Object.keys(st).map(k => `<span class="st ${GOOD[k] ? 'good' : ''}">${({ daze: 'Text blank', slow: 'Strikes last', sag: `Bite -${st[k]}`, rally: `Bite +${st[k]}`, ward: `Blocks ${st[k]}`, bleed: `Frays, ${st[k]} left`, open: 'Hand seen', quick: 'Strikes first' })[k]}</span>`).join('');
@@ -221,7 +417,7 @@ function turn() {
   arena.fold(0); arena.fold(1);
   $('.clash').innerHTML = ''; $('.clash').classList.remove('met');
   status(); rhand();
-  html($('.hand'), s.p[0].hand.map((id, i) => card(id, { cls: i === 0 ? 'ear' : '', attr: `data-pick="${id}"` })).join(''));
+  html($('.hand'), s.p[0].hand.map((id, i) => card(id, { cls: i === 0 ? 'ear' : '', attr: `data-pick="${i}"` })).join(''));
   $('.hand').classList.remove('away');
   msg(duel.tip && TIPS[s.round - 1] || '');
   act();
@@ -230,14 +426,14 @@ function turn() {
 }
 function act() {
   const { s, sel } = duel, a = $('.act'), d = $('.detail');
-  for (const c of $$('.hand .card')) { c.classList.toggle('sel', c.dataset.id === sel); c.setAttribute('aria-pressed', c.dataset.id === sel); }
-  if (!sel) {
+  for (const c of $$('.hand .card')) { const on = +c.dataset.pick === sel; c.classList.toggle('sel', on); c.setAttribute('aria-pressed', on); }
+  if (sel === null) {
     a.innerHTML = ''; d.innerHTML = '<p>Tap a card to read it. Your first card is dog-eared: the rival can see it.</p>'; return;
   }
-  const c = byId[sel], b = Sim.burstOf(c), can = Sim.canBurst(s.p[0], sel);
+  const id = s.p[0].hand[sel], c = byId[id], b = Sim.burstOf(c), can = Sim.canBurst(s.p[0], id);
   a.innerHTML = `<button class="btn ${can ? '' : 'go'}" data-play>Play it</button>${b ? `<button class="btn ${can ? 'go' : ''}" data-play="burst" ${can ? '' : 'disabled'}>Burst ${Sim.text(c).find(f => f.cost).cost.map(k => Art.ink(k, 18)).join('')}</button>` : ''}`;
   d.innerHTML = `<h3>${Art.ink(c.ink, 20)}${c.n}<small>Bite ${c.p}, Speed ${c.s}</small></h3>${words(c) || '<p>No tricks. Just teeth.</p>'}`;
-  if (sel === s.p[0].hand[0] && !duel.tip) msg('Careful, this card is dog-eared. Your rival can see it.');
+  if (sel === 0 && !duel.tip) msg('Careful, this card is dog-eared. Your rival can see it.');
   else if (!duel.tip) msg('');
 }
 function pick(id) { if (!duel || duel.busy) return; Sound.wake(); if (duel.sel === id) return; duel.sel = id; Sound.fx('pick'); act(); }
@@ -248,14 +444,23 @@ const float = (side, t, cls = '', y = 2.3) => {
   fly.append(e); setTimeout(() => e.remove(), 1200);
 };
 async function commit(useBurst) {
-  if (!duel || duel.busy || !duel.sel) return;
-  const D = duel, { s, r } = D, me = D.n, gone = () => duel?.n !== me;
-  if (useBurst && !Sim.canBurst(s.p[0], D.sel)) return Sound.fx('no');
+  if (!duel || duel.busy || duel.sel === null) return;
+  const D = duel, { s, r } = D, id = s.p[0].hand[D.sel], me = D.n, gone = () => duel?.n !== me;
+  if (useBurst && !Sim.canBurst(s.p[0], id)) return Sound.fx('no');
   D.busy = true;
-  const picks = [{ id: D.sel, burst: !!useBurst }, D.reply];
+  const picks = [{ id, at: D.sel, burst: !!useBurst }, D.reply];
   const wasOpen = [0, 1].map(i => ({ ...s.p[i].st }));
   const log = Sim.step(s, picks);
-  save.duel = s.over ? null : { r: r.id, s };
+  const torn = log.find(e => e.k === 'shred');
+  if (torn?.who === 0) {
+    if (!save.all) {
+      if (--save.own[torn.id] < 1) delete save.own[torn.id];
+      const d = save.decks[save.duel?.d ?? save.cur], at = d.lastIndexOf(torn.id);
+      if (at >= 0) d.splice(at, 1);
+      tidy();
+    }
+  }
+  save[slot()] = s.over ? null : { r: r.id, s, d: save[slot()]?.d ?? save.cur };
   if (s.over) settle(r, s.over);
   store();
   msg(''); $('.act').innerHTML = ''; $('.hand').classList.add('away'); $('.rhand').innerHTML = '';
@@ -326,6 +531,13 @@ async function commit(useBurst) {
       float(e.who, '-' + e.n, e.why === 'bleed' ? 'dusk' : ''); await arena.react(e.who, 'hit', 1); await arena.wait(180);
     } else if (e.k === 'heal') { hud(e.hp, e.ink); Sound.fx('heal'); float(e.who, '+' + e.n, 'good'); await arena.wait(480); }
     else if (e.k === 'ink') { hud(e.hp, e.ink); Sound.fx('ink'); if (!e.own) float(e.who, `+${e.n} ink`, 'sm good'); await arena.wait(e.own ? 120 : 380); }
+    else if (e.k === 'shred') {
+      msg(you ? `${byId[e.id].n} is shredded for good.` : `${r.name} loses ${byId[e.id].n}.`);
+      say(`${name} lost ${e.took[e.who]} HP to ${e.took[1 - e.who]} in this clash. ${byId[e.id].n} is shredded.`);
+      if (!s.over) arena.fold(e.who);
+      Sound.fx('grind'); shredder(slots[e.who]); left();
+      await arena.wait(1650);
+    }
     else if (e.k === 'spill' || e.k === 'steal') { hud(e.hp, e.ink); Sound.fx('ink'); float(e.who, e.k === 'spill' ? `-${e.n} ink` : 'Stole ink', 'sm dusk'); await arena.wait(420); }
     else if (e.k === 'buff') { Sound.fx('good'); float(e.who, ({ bite: `Bite +${e.n}`, pierce: 'Pierce', drain: 'Drain', first: 'First', ward: `Ward ${e.n}` })[e.what], 'sm good'); await arena.wait(420); }
     else if (e.k === 'stagger') { Sound.fx('bad'); float(e.who, e.n > 5 ? 'Bite 0' : `Bite -${e.n}`, 'sm dusk'); await arena.wait(420); }
@@ -338,17 +550,21 @@ async function commit(useBurst) {
   if (s.over) return finish(r, s.over);
   turn();
 }
-let prize = [];
+function shredder(el) {
+  const inner = el.innerHTML, n = 9;
+  el.style.setProperty('--v', save.set.speed);
+  el.innerHTML = `<div class="shr"><div class="feed">${inner}</div>${Array.from({ length: n }, (_, i) => `<div class="cut" style="--i:${i};--x:${i * 100 / n}%;--r:${((i * 37) % 23) - 11}deg;--d:${((i * 53) % 9) * .02}s"><div>${inner}</div></div>`).join('')}<div class="jaw"></div></div>`;
+}
+let gain = 0, ended = null;
 function settle(r, over) {
-  prize = [];
+  gain = 0; ended = null;
+  if (save.all) return;
   if (over === 'a') {
-    const first = !save.beat[r.id];
-    save.beat[r.id] = (save.beat[r.id] || 0) + 1; save.wins++;
-    const have = new Set(save.owned), mix = a => Sim.shuffle({ rng: (rnd() * 1e9) | 0 }, a);
-    const pool = [...mix(r.deck.filter(i => !have.has(i))), ...mix(Sim.CARDS.map(c => c.id).filter(i => !have.has(i) && !r.deck.includes(i)))];
-    prize = pool.slice(0, first ? 4 : 3);
-    save.owned.push(...prize); save.fresh = [...save.fresh, ...prize].slice(-24);
-  } else if (over === 'b') save.losses++;
+    gain = Sim.purse(save.stage, save.vol);
+    save.run += gain; save.wins++; save.stage++;
+    if (save.stage === RIVALS.length) ended = endRun('clear');
+  } else if (over === 'b') { save.losses++; ended = endRun('lost'); }
+  ended ||= checkRun();
 }
 async function finish(r, over) {
   const D = duel, me = D.n;
@@ -356,31 +572,45 @@ async function finish(r, over) {
   if (over !== 'a') await Promise.all([arena.fall(0), over === 'draw' && arena.fall(1)]);
   else { arena.fall(1); await arena.wait(350); await arena.cheer(0); }
   if (duel?.n !== me) return;
-  const i = RIVALS.indexOf(r), nx = RIVALS[i + 1], done = over === 'a' && r.boss;
   $('.clash').innerHTML = '';
   modal.dataset.lock = 1;
-  open(`<div class="res" style="margin:auto"><h2>${over === 'a' ? (done ? 'The book is open' : 'You win') : over === 'b' ? 'Torn up' : 'A draw'}</h2><p style="font-size:19px"><b>${r.name}:</b> ${over === 'a' ? r.win : over === 'b' ? r.lose : 'Neither of us, then.'}</p>
-${prize.length ? `<p>${prize.length} new cards for your collection</p><div class="prize">${prize.map((id, k) => card(id, { tag: 'div', attr: `style="animation-delay:${k * .12}s"` })).join('')}</div>` : over === 'a' ? '<p>You already own every card.</p>' : '<p>Try fewer ink colours in your deck, so your bursts come up more often.</p>'}
-<div class="menu">${over === 'a' && nx ? `<button class="btn go" data-duel="${nx.id}">Next: ${nx.name}</button><button class="btn" data-go="deck">Edit deck</button>` : `<button class="btn go" data-duel="${r.id}">Rematch</button><button class="btn" data-go="deck">Edit deck</button>`}<button class="btn" data-go="rivals">Rivals</button></div></div>`);
-  $('.dlg', modal).style.maxWidth = '940px';
+  const b = (t, a, go) => `<button class="btn ${go ? 'go' : ''}" ${a}>${t}</button>`;
+  const out = D.s.why === 'cards', nx = RIVALS[save.stage], d = deck().length, own = legal(), short = own < RULES.deck;
+  const head = over === 'a' ? (ended?.why === 'clear' ? 'The book is open' : 'You win') : over === 'b' ? (ended ? 'Run over' : 'Torn up') : 'A draw';
+  const tornList = D.s.p[0].torn.length ? `<div class="gone"><p><b>Shredded for good</b></p><div>${D.s.p[0].torn.map(id => `<span>${Art.ink(byId[id].ink, 17)}${byId[id].n}${gem(byId[id].r)}</span>`).join('')}</div></div>` : '<p>You kept every card.</p>';
+  const next = save.all || ended ? '' : `<div class="nxt"><div class="sc" style="background:${Art.SCENES[nx.scene].sky};--g:${Art.SCENES[nx.scene].page}"><img alt="" data-art="${portrait(nx.c)}"></div><div><h3>${over === 'a' ? 'Next: ' : 'Again: '}${nx.name}</h3><p>${nx.hp + save.vol * 4} HP. Pays ${coins(Sim.purse(save.stage, save.vol))}</p></div><div class="stake"><b>${COIN}${save.run}</b><small>at stake</small></div></div><p>${short ? `You own ${own} usable cards. Buy packs to get back to ${RULES.deck}.` : d < RULES.deck ? `Your deck has ${d} of ${RULES.deck} cards. Refill it from your collection to go on.` : 'Your deck is ready.'} Lose the next duel and the coins at stake are gone.</p>`;
+  const menu = save.all ? `<div class="menu">${b('Rematch', `data-duel="${r.id}"`, true)}${b('Edit deck', 'data-go="deck"')}${b('Rivals', 'data-go="rivals"')}</div>` : ended ? endMenu(ended)
+    : `<div class="menu">${short ? b('Vending machine', 'data-go="shop"', true) : d < RULES.deck ? b('Refill deck', 'data-go="deck"', true) : b(`Face ${nx.name}`, `data-duel="${nx.id}"`, true)}${canCash() ? b(`Cash out ${coins(save.run)}`, 'data-cash') : ''}${short ? '' : b('Vending machine', 'data-go="shop"')}${d < RULES.deck && !short ? '' : b('Edit deck', 'data-go="deck"')}</div>`;
+  open(`<div class="res" style="margin:auto"><h2>${head}</h2><p style="font-size:19px"><b>${r.name}:</b> ${over === 'a' ? r.win : over === 'b' ? r.lose : 'Neither of us, then.'}</p>
+${out ? `<p>${over === 'a' ? `${r.name} ran out of cards.` : 'You ran out of cards.'}</p>` : ''}${gain ? `<div class="earn">${COIN}<b>+${gain}</b></div>` : ''}${save.all ? '' : tornList}${ended ? endText(ended) : next}${menu}</div>`);
+  if (gain) Sound.fx('coin');
+  $('.dlg', modal).style.maxWidth = '760px';
 }
 
-const GO = { title, rivals, deck: () => { Sound.play('title'); builder(); }, how: () => how(), set: settings, resume: () => { const d = save.duel; d ? begin(rivalOf(d.r), d.s) : rivals(); } };
+const GO = { title, rivals, shop, deck: () => { Sound.play('title'); builder(); }, how: () => how(), set: settings, resume: () => { const d = save[slot()]; d ? begin(rivalOf(d.r), d.s) : rivals(); } };
 function route(t) {
   const d = t.dataset;
   if (d.go) { click('tick'); if (!['set', 'how'].includes(d.go)) { delete modal.dataset.lock; modal.innerHTML = ''; if (d.go !== 'resume') duel = null; } return GO[d.go](); }
   if (d.duel) { click('tick'); delete modal.dataset.lock; if (!save.seen) { save.seen = true; store(); return how(d.duel); } return start(d.duel); }
-  if (d.pick) return pick(d.pick);
+  if (d.pick) return pick(+d.pick);
   if ('play' in d) { Sound.wake(); return commit(d.play === 'burst'); }
   if (d.put) return put(d.put);
+  if (d.cut) return cut(d.cut);
+  if (d.shred) return shred(d.shred);
+  if ('over' in d) return shredOver();
+  if ('buy' in d) return buy();
+  if ('more' in d) { delete modal.dataset.lock; close(); return buy(); }
+  if ('rip' in d) return tearOpen();
+  if (d.turn) return d.turn === 'all' ? turnAll() : turnUp(+d.turn);
+  if ('cash' in d) { delete modal.dataset.lock; modal.innerHTML = ''; duel = null; return cashOut(); }
   if (d.filt) { click('tick'); filt = d.filt; return redraw(); }
   if (d.slot) { click('tick'); save.cur = +d.slot; store(); return redraw(); }
   if ('auto' in d) return auto();
-  if ('clear' in d) { click('fold'); save.decks[save.cur] = []; store(); return redraw(); }
+  if ('clear' in d) { click('fold'); decks()[save.cur] = []; store(); return redraw(); }
   if ('close' in d) { click('tick'); return close(); }
   if (d.peek) { click('flip'); return open(`<h2>${duel.r.name} holds</h2><div class="one">${card(d.peek, { tag: 'div', side: 'l' })}</div><div class="menu"><button class="btn go" data-close>Back</button></div>`); }
   if ('quit' in d) { click('tick'); modal.innerHTML = ''; return title(); }
-  if ('reset' in d) { click('no'); if (t.dataset.sure) { const set = save.set; save = { ...fresh(), set }; store(); modal.innerHTML = ''; return title(); } t.dataset.sure = 1; t.textContent = 'Erase all progress?'; }
+  if ('reset' in d) { click('no'); if (t.dataset.sure) { const set = save.set; save = newBook({ set }); store(); modal.innerHTML = ''; return title(); } t.dataset.sure = 1; t.textContent = 'Erase cards and coins?'; }
 }
 document.addEventListener('click', e => {
   Sound.wake();
@@ -398,7 +628,8 @@ document.addEventListener('input', e => {
   else return;
   apply(); store();
 });
-document.addEventListener('change', e => { if (e.target.id === 's-sfx') Sound.fx('clean'); if (e.target.id === 's-all' && screen === 'rivals') rivals(); });
+document.addEventListener('change', e => { if (e.target.id === 's-sfx') Sound.fx('clean'); if (e.target.id === 's-all' && ['rivals', 'deck'].includes(screen)) GO[screen]();
+  if (e.target.id === 's-all' && screen === 'title') title(); });
 document.addEventListener('keydown', e => {
   Sound.wake();
   if (modal.innerHTML) {
@@ -412,9 +643,9 @@ document.addEventListener('keydown', e => {
   if (screen === 'duel' && duel) {
     if (e.key === 'Escape') return settings();
     const n = +e.key;
-    if (n >= 1 && n <= RULES.hand && !duel.busy) return pick(duel.s.p[0].hand[n - 1]);
-    if (e.key === 'Enter' && duel.sel && !e.target.closest('[data-play],[data-go],[data-peek]')) { e.preventDefault(); return commit(false); }
-    if (e.key.toLowerCase() === 'b' && duel.sel) return commit(true);
+    if (n >= 1 && n <= RULES.hand && !duel.busy) return pick(n - 1);
+    if (e.key === 'Enter' && duel.sel !== null && !e.target.closest('[data-play],[data-go],[data-peek]')) { e.preventDefault(); return commit(false); }
+    if (e.key.toLowerCase() === 'b' && duel.sel !== null) return commit(true);
   } else if (e.key === 'Escape' && screen !== 'title') title();
 });
 
@@ -422,3 +653,4 @@ try { arena = await makeArena($('#arena')); } catch (e) { console.warn('3D unava
 apply();
 window.__qa = { state: () => ({ screen, busy: duel?.busy, over: duel?.s.over, hp: duel?.s.p.map(p => p.hp), round: duel?.s.round }), arena, save: () => save, Sound };
 title();
+if (old && !kept) open(`<h2>New rules</h2><p>Cards now come from booster packs, which you buy with coins from duels. You start with 15 common cards.</p><p>In each clash, the card that takes more damage is destroyed for good.</p><p>Your old collection does not carry over, but your settings do.</p><div class="menu"><button class="btn go" data-close>Start fresh</button></div>`);

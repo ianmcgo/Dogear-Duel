@@ -78,6 +78,11 @@ const Sound = (() => {
     burst: () => { hiss({ d: .5, f: 300, to: 6500, g: .3, q: .9, a: .3 }); [262, 330, 392, 523].forEach((f, i) => tone({ t: .06 * i, d: .5, f, to: f * 1.01, g: .1, type: 'sawtooth' })); tone({ t: .42, d: .4, f: 120, to: 50, g: .5, type: 'triangle' }); },
     bad: () => { tone({ d: .22, f: 330, to: 220, g: .16, type: 'triangle' }); tone({ t: .12, d: .26, f: 247, to: 165, g: .16, type: 'triangle' }); },
     good: () => { tone({ d: .14, f: 523, g: .13, type: 'triangle' }); tone({ t: .08, d: .2, f: 784, g: .13, type: 'triangle' }); },
+    coin: () => { const p = vary(); [1568, 2093].forEach((f, i) => tone({ t: i * .07, d: .28, f: f * p, g: .1, type: 'triangle' })); tone({ d: .05, f: 3400 * p, g: .06 }); },
+    drop: () => { tone({ d: .16, f: 150, to: 60, g: .5, type: 'triangle' }); hiss({ d: .1, f: 700, to: 300, g: .45 }); hiss({ t: .13, d: .06, f: 1100, g: .2 }); },
+    shred: () => { hiss({ d: .5, f: 1800, to: 3200, g: .2, q: 3, a: .06 }); for (let i = 0; i < 9; i++) hiss({ t: i * .05, d: .03, f: 3000 + Math.random() * 1800, g: .2, q: 2 }); [1568, 2093].forEach((f, i) => tone({ t: .45 + i * .07, d: .24, f, g: .09, type: 'triangle' })); },
+    grind: () => { tone({ d: 1.1, f: 92, to: 84, g: .16, type: 'sawtooth', a: .05 }); hiss({ d: 1.1, f: 1500, to: 2600, g: .24, q: 2, a: .05 }); for (let i = 0; i < 16; i++) hiss({ t: .05 + i * .062, d: .035, f: 2600 + Math.random() * 2400, g: .24, q: 2 }); tone({ t: 1.08, d: .3, f: 90, to: 38, g: .2, type: 'sawtooth' }); },
+    rare: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ t: i * .075, d: .55, f, g: .12, type: 'triangle' })); hiss({ t: .1, d: .6, f: 5000, to: 9000, g: .07, q: 2, a: .2 }); },
     tear: () => { for (let i = 0; i < 7; i++) hiss({ t: i * .03 + Math.random() * .01, d: .04, f: 2400 + Math.random() * 2600, g: .3, q: 1.8 }); },
     no: () => { tone({ d: .12, f: 180, to: 150, g: .2, type: 'square' }); }
   };
