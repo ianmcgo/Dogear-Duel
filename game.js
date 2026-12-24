@@ -3,12 +3,13 @@ import { makeArena } from './arena.js';
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), modal = $('#modal'), fly = $('#fly');
 const { byId, base, NAMES, RIVALS, RULES, STATUS, INKS, ECON, RARITY } = Sim;
-const VERSION = 11;
+const VERSION = 12;
 const LINKS = [
   { name: 'Website', url: 'https://ianmcgo.github.io/website/' },
   { name: 'Patreon', url: 'https://www.patreon.com/cw/ianmcg' }
 ];
 const NEWS = [
+  { v: 12, date: 'December 24, 2026', did: ['104 new cards, for 200 in all. Every element now has 25.', 'Eight new creatures: Cinderfox, Parasol Jelly, Mossbear, Moonbat, Ribbondrake, Bouldillo, Glowbee and Tin Toy.', 'Every older creature has two new cards with new colors.', 'New abilities: protect a card from the shredder, match the rival\'s Bite, turn every row into a guard, and hit harder for each card you have lost.', 'The Card Dex counts all 200 cards, so your percent goes down until you find the new ones.', 'The Collection and Card Dex can show just your commons, uncommons or rares.'] },
   { v: 11, date: 'December 24, 2026', did: ['You keep the coins from every win right away. If you lose, the run ends and you only miss the coins for that duel.', 'Each rival needs a bigger deck: 15 cards for the first, then 5 more each time, up to 45 for the last.', 'Rivals have less HP and play a little worse, and wins pay more.', 'If you don\'t have enough cards for the next rival, the run ends. You only get 5 free packs when you can\'t make a deck for the first rival.', 'New players can play a short tutorial or skip it. You can play it any time from Settings, under How to play.', 'If you had coins from a run in progress, they are in your bank now.'] },
   { v: 10, date: 'December 24, 2026', did: ['Cards have a cleaner layout. The monster\'s name moved off the picture and into the bar under it.', 'Bite is the number on the red fang at the bottom left. Speed is the number on the blue badge at the bottom right. The rarity symbol sits between them.', 'What a card is strong and weak against is no longer on the card. Tap a card to zoom in and read it below, or see the chart in How to play.'] },
   { v: 9, date: 'December 24, 2026', did: ['Eight elements replace the old colors: Fire, Life, Wind, Earth, Lightning, Water, Light and Dark.', 'Every element has an enemy. Water beats Fire, Fire beats Life, Life beats Wind, Wind beats Earth, Earth beats Lightning, and Lightning beats Water. The winner deals double and takes half.', 'Light and Dark deal double to each other. The same element is normal damage.', '36 new cards and 12 new monsters, so there are 96 cards to find. Your Card Dex percent drops because there is more to collect.', 'You keep all your cards. Ember is now Fire, Tide is Water, Thorn is Life and Dusk is Dark. The old Bare cards became Wind, Earth and Light.', 'Pick a card in a duel to see x2 or \u00bd on the rival cards you can see. The rival list shows which elements each rival uses.', 'Show, Element and Sort are now three menus on one line in your Collection. Card Dex has Element and Sort.', 'Cards and deck is now called Collection, and the Card Dex button is in there. On a computer, the deck list shows all 15 cards at once.', 'Bursts now need fewer drops of one element, wins pay more, and rivals have new decks.'] },
@@ -59,7 +60,7 @@ const sorted = a => {
   return k === 'name' ? a.slice().sort(by) : k === 'rare' ? a.slice().sort((x, y) => r(x) - r(y) || by(x, y)) : a.slice().sort((x, y) => rung.indexOf(x.ink) - rung.indexOf(y.ink));
 };
 const drop = (k, t, now, all) => `<label class="drop"><small>${t}</small><select id="o-${k}" data-drop="${k}">${all.map(([v, n]) => `<option value="${v}" ${v === now ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
-const sorter = (show = '') => `<div class="drops" role="group" aria-label="Filter and sort cards">${show}${drop('elem', 'Element', elem, [['all', 'All'], ...Object.keys(INKS).map(k => [k, INKS[k].name])])}${drop('sort', 'Sort', save.set.sort || 'ink', Object.entries(SORTS))}</div>`;
+const sorter = (show = '') => `<div class="drops" role="group" aria-label="Filter and sort cards">${show}${drop('elem', 'Element', elem, [['all', 'All'], ...Object.keys(INKS).map(k => [k, INKS[k].name])])}${drop('rare', 'Rarity', rare, [['all', 'All'], ...Object.entries(RARITY).map(([k, n]) => [k, n[0].toUpperCase() + n.slice(1)])])}${drop('sort', 'Sort', save.set.sort || 'ink', Object.entries(SORTS))}</div>`;
 if (kept?.v === 2) { oneDeck(save, kept); found(save, kept.dex, kept.shiny); }
 if (!decksOk(save)) save.cur = 0;
 function decksOk(b) { return !!(b.all ? b.pdecks : b.decks)[b.cur]; }
@@ -245,7 +246,7 @@ function runOver(e) {
   open(`<div class="res" style="margin:auto"><h2>${{ end: 'Run ended', clear: 'The book is open' }[e.why] || 'Run over'}</h2>${endText(e)}${endMenu(e)}</div>`);
 }
 
-let filt = 'all', elem = 'all', pack = 'deck';
+let filt = 'all', elem = 'all', rare = 'all', pack = 'deck';
 const holding = () => pack === 'hold' && !save.all && save.box > 0;
 const target = () => holding() ? save.hold : deck();
 const used = id => save.all ? inDeck(deck(), id) : inDeck(save.decks[0], id) + inDeck(save.hold, id);
@@ -265,16 +266,17 @@ ${save.all ? '' : `<button class="sh ${(c.up?.n || 0) >= ECON.ups ? 'done' : 'up
 }
 const mine = c => save.all ? [c.id] : Object.keys(save.own).filter(i => base(i) === c.id).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
 
+const fits = c => (elem === 'all' || c.ink === elem) && (rare === 'all' || c.r === rare);
 function builder() {
   screen = 'deck'; parade++;
   const d = target(), max = holding() ? save.box : cap(), shut = locked();
-  const list = sorted(Sim.CARDS).filter(c => (elem === 'all' || c.ink === elem) && (filt !== 'in' || likes(d, c.id)) && (filt !== 'dup' || !save.all && bulk(c.id) > 1)).flatMap(c => { const m = mine(c); return m.filter(i => filt === 'in' ? d.includes(i) : filt === 'up' || filt === 'shiny' ? byId[i][filt] : true); });
+  const list = sorted(Sim.CARDS).filter(c => fits(c) && (filt !== 'in' || likes(d, c.id)) && (filt !== 'dup' || !save.all && bulk(c.id) > 1)).flatMap(c => { const m = mine(c); return m.filter(i => filt === 'in' ? d.includes(i) : filt === 'up' || filt === 'shiny' ? byId[i][filt] : true); });
   const y = $('.page')?.scrollTop || 0, kinds = Object.keys(Sim.owned(save.own)).length;
   const cnt = k => d.filter(i => byId[i].ink === k).length;
   const rows = Sim.CARDS.slice().sort((x, y) => rung.indexOf(x.ink) - rung.indexOf(y.ink)).flatMap(c => [...new Set(d.filter(i => base(i) === c.id))]).map(i => byId[i]);
   html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Collection</h2>${save.all ? purseTag() : scrapTag()}<button class="btn" data-go="dex">Card Dex</button>${between() ? '<button class="btn go" data-go="rivals">Done</button>' : '<button class="btn" data-go="title">Main menu</button>'}</div>
 <div class="build"><div>${sorter(drop('filt', 'Show', filt, [['all', 'All'], ['in', holding() ? 'In reserve' : 'In deck'], ['dup', 'Duplicates'], ['up', 'Upgraded'], ['shiny', 'Shiny']]))}
-${list.length ? '' : `<p class="note">${elem !== 'all' ? 'No cards match. Try another element.' : filt === 'shiny' ? 'No shiny cards yet. They turn up in booster packs.' : filt === 'up' ? 'No upgrades yet. Shred duplicates for scraps, then upgrade a card.' : filt === 'dup' ? 'No duplicates yet. Booster packs can hold cards you already own.' : 'No cards here yet.'}</p>`}
+${list.length ? '' : `<p class="note">${elem !== 'all' || rare !== 'all' ? 'No cards match. Try another element or rarity.' : filt === 'shiny' ? 'No shiny cards yet. They turn up in booster packs.' : filt === 'up' ? 'No upgrades yet. Shred duplicates for scraps, then upgrade a card.' : filt === 'dup' ? 'No duplicates yet. Booster packs can hold cards you already own.' : 'No cards here yet.'}</p>`}
 <div class="grid">${list.map(entry).join('')}</div></div>
 <aside class="side panel"><h3><span>${save.all ? `Deck ${save.cur + 1}` : holding() ? 'Reserve box' : 'Active deck'}</span><span style="${d.length === max || holding() ? '' : 'color:var(--red)'}">${d.length} of ${max}</span></h3>
 <div class="spots">${save.all ? decks().map((x, i) => `<button class="chip" id="slot-${i}" data-slot="${i}" aria-pressed="${save.cur === i}" aria-label="Deck ${i + 1}, ${x.length} of ${RULES.deck} cards">${i + 1}${ready(x) ? '' : `<small>${x.length}/${RULES.deck}</small>`}</button>`).join('') : `<button class="chip" id="k-deck" data-pack="deck" aria-pressed="${!holding()}">Active deck</button>${save.box ? `<button class="chip" id="k-hold" data-pack="hold" aria-pressed="${holding()}">Reserve<small>${save.hold.length}/${save.box}</small></button>` : `<button class="chip lock" id="box" data-box aria-label="Buy the reserve box for ${boxPrice()} coins" ${shut ? 'disabled' : ''}>Reserve ${coins(boxPrice())}</button>`}`}</div>
@@ -323,11 +325,11 @@ function lucky(n) {
 let dexTab = 'dex';
 function dex() {
   screen = 'dex'; parade++;
-  const glossy = dexTab === 'shiny', got = sorted(Sim.CARDS.filter(c => save[dexTab].includes(c.id) && (elem === 'all' || c.ink === elem))), y = $('.page')?.scrollTop || 0;
+  const glossy = dexTab === 'shiny', got = sorted(Sim.CARDS.filter(c => save[dexTab].includes(c.id) && fits(c))), y = $('.page')?.scrollTop || 0;
   html(app, `<main class="page"><div class="wrap"><div class="hd solo"><h2>Card Dex</h2><span class="purses"><span class="purse pct panel"><b>${share(dexTab)}%</b><small>${glossy ? 'shiny' : 'found'}</small></span></span><button class="btn" data-go="deck">Collection</button></div>
 <div class="tabs2" role="group" aria-label="Card Dex pages">${[['dex', 'Cards'], ['shiny', `${STAR}Shiny`]].map(([k, t]) => `<button class="chip" id="x-${k}" data-dex="${k}" aria-pressed="${dexTab === k}">${t}<small>${save[k].length} of ${Sim.CARDS.length}</small></button>`).join('')}</div>
 ${sorter()}
-${got.length ? '' : elem !== 'all' ? `<p class="note">No ${glossy ? 'shiny ' : ''}${INKS[elem].name} cards found yet.</p>` : '<p class="note">No shiny cards found yet. They turn up in booster packs.</p>'}
+${got.length ? '' : elem !== 'all' || rare !== 'all' ? `<p class="note">No ${glossy ? 'shiny ' : ''}${rare !== 'all' ? RARITY[rare].toLowerCase() + ' ' : ''}${elem !== 'all' ? INKS[elem].name + ' ' : ''}cards found yet.</p>` : '<p class="note">No shiny cards found yet. They turn up in booster packs.</p>'}
 <div class="grid">${got.map(c => { const id = glossy ? Sim.gloss(c.id) : c.id; return `<div class="own">${card(id, { attr: `data-look="${id}" id="g-${id}"` })}</div>`; }).join('')}</div></div></main>`);
   $('.page').scrollTop = y;
 }
@@ -907,6 +909,7 @@ async function commit(useBurst) {
     } else if (e.k === 'heal') { hud(e.hp, e.ink); Sound.fx('heal'); float(e.who, '+' + e.n, 'good'); await arena.wait(480); }
     else if (e.k === 'ink') { hud(e.hp, e.ink); Sound.fx('ink'); if (!e.own) float(e.who, `+${e.n} ink`, 'sm good'); await arena.wait(e.own ? 120 : 380); }
     else if (e.k === 'dice') await rollOff(e, slots);
+    else if (e.k === 'kept') { Sound.fx('good'); float(e.who, 'Not shredded', 'sm good'); await arena.wait(420); }
     else if (e.k === 'shred') {
       const both = log[at + 1]?.k === 'shred', pair = both || log[at - 1]?.k === 'shred', n = byId[e.id].n;
       msg(pair ? 'Both cards are shredded for good.' : you ? `${n} is shredded for good.` : `${r.name} loses ${n}.`);
@@ -917,7 +920,7 @@ async function commit(useBurst) {
       if (!both) await arena.wait(1650);
     }
     else if (e.k === 'spill' || e.k === 'steal') { hud(e.hp, e.ink); Sound.fx('ink'); float(e.who, e.k === 'spill' ? `-${e.n} ink` : 'Stole ink', 'sm dusk'); await arena.wait(420); }
-    else if (e.k === 'buff') { Sound.fx('good'); float(e.who, ({ bite: `Bite +${e.n}`, pierce: 'Pierce', drain: 'Drain', first: 'First', sturdy: 'Resists', prism: 'Double', ward: `Ward ${e.n}` })[e.what], 'sm good'); await arena.wait(420); }
+    else if (e.k === 'buff') { Sound.fx('good'); float(e.who, ({ bite: `Bite +${e.n}`, pierce: 'Pierce', drain: 'Drain', first: 'First', sturdy: 'Resists', prism: 'Double', keep: 'Protected', ward: `Ward ${e.n}` })[e.what], 'sm good'); await arena.wait(420); }
     else if (e.k === 'stagger') { Sound.fx('bad'); float(e.who, e.n > 5 ? 'Bite 0' : `Bite -${e.n}`, 'sm dusk'); await arena.wait(420); }
     else if (e.k === 'status') {
       if (e.st === 'open' && e.who === 0) continue;
@@ -1044,7 +1047,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const k = e.target.dataset.drop, v = e.target.value;
-  if (k) { click('tick'); if (k === 'sort') { save.set.sort = v; store(); } else if (k === 'elem') elem = v; else filt = v; return redraw(); }
+  if (k) { click('tick'); if (k === 'sort') { save.set.sort = v; store(); } else if (k === 'elem') elem = v; else if (k === 'rare') rare = v; else filt = v; return redraw(); }
   if (e.target.id === 's-sfx') Sound.fx('clean'); if (e.target.id === 's-all' && ['rivals', 'deck'].includes(screen)) GO[screen]();
   if (e.target.id === 's-all' && screen === 'title') title(); });
 document.addEventListener('keydown', e => {

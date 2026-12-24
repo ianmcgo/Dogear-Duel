@@ -25,8 +25,13 @@ for(const i of ['frog1-z','frog1-zbbs'])A(S.known(i),i);for(const i of ['frog1-z
 let id='frog1-z';for(let k=0;k<3;k++){id=S.upgrade(id,'stat',rnd);A(S.byId[id].shiny&&S.byId[id].up.n===k+1)}A.equal(S.upgrade(id,'stat',rnd),null);A.equal(S.byId['frog1-zbbs'].n,'Hop In of Power 2 and Speed')}
 console.log('shiny ok');
 {S.known('frog1-z');S.known('cran3-z');A.deepEqual(['frog1','frog1-z','frog1-zb'].map(i=>(S.known(i),S.dice(i))),[1,2,2]);A.deepEqual(S.CARDS.map(c=>S.dice(c.id)-({C:1,U:2,R:3})[c.r]).filter(Boolean),[]);console.log('dice ok')}
-{const K=Object.keys(S.INKS);A.equal(K.length,8);for(const a of K){A(K.includes(S.INKS[a].beats));A.equal(S.factor(a,a),1);let up=0;for(const b of K){const f=S.factor(a,b),g=S.factor(b,a);if(f===2)up++;if(!('LD'.includes(a)&&'LD'.includes(b)))A.equal(f*g,1)}A.equal(up,1);const n={C:0,U:0,R:0};S.CARDS.filter(c=>c.ink===a).forEach(c=>n[c.r]++);A.equal(n.C+n.U+n.R,12);A(n.R>1&&n.U>2)}
+{const K=Object.keys(S.INKS);A.equal(K.length,8);for(const a of K){A(K.includes(S.INKS[a].beats));A.equal(S.factor(a,a),1);let up=0;for(const b of K){const f=S.factor(a,b),g=S.factor(b,a);if(f===2)up++;if(!('LD'.includes(a)&&'LD'.includes(b)))A.equal(f*g,1)}A.equal(up,1);const n={C:0,U:0,R:0};S.CARDS.filter(c=>c.ink===a).forEach(c=>n[c.r]++);A.equal(n.C+n.U+n.R,25);A(n.R>1&&n.U>2)}
 for(const [a,b] of ['TE','EH','HW','WG','GZ','ZT','LD','DL'])A.equal(S.factor(a,b),2);
 const hit=(a,b,z=[])=>{const s=S.create({seed:3,a:Array(15).fill(a),b:Array(15).fill(b)});s.p.forEach(p=>{p.hp=p.max=99});s.p[0].ink=z;return S.resolve(s,[{id:a,at:0,burst:!!z.length},{id:b,at:0}]).find(e=>e.k==='strike'&&e.who===0)};
 let e=hit('owl1','crow1');A.equal(e.x,2);A.equal(e.dmg,2*e.rows.reduce((n,r)=>n+(r?r.n:0),0));e=hit('moth1','tusk2');A.equal(e.x,.5);A.equal(e.dmg,Math.ceil(e.rows.reduce((n,r)=>n+(r?r.n:0),0)/2));A.equal(hit('goos2','golm1').x,1);A.equal(hit('goos2','golm2').x,2);A.equal(hit('hart3','moth1',['L','L','L']).x,2);
 for(const c of S.CARDS)S.text(c).forEach(t=>A(!/undefined/.test(t.body+t.lead),c.id));console.log('elements ok')}
+{const B=[...'abc'].flatMap(()=>['stum5','angl5','para5','tin4','moth2']),play=(a,b,o={})=>{const s=S.create({seed:5,a:B,b:B});s.p[0].hand[0]=a;s.p[1].hand[0]=b;s.p[0].ink=[...'HTZEDDDD'];if(o.torn)s.p[0].torn=o.torn;if(o.hp)s.p[0].hp=o.hp;return{s,L:S.resolve(s,[{id:a,burst:!!o.b,at:0},{id:b,at:0}])}};
+let r=play('stum5','ram3',{b:1});A(r.L.some(e=>e.k==='kept'&&e.who===0));A(!r.L.some(e=>e.k==='shred'&&e.who===0));A(r.s.p[0].used.includes('stum5'));
+r=play('angl5','tusk2',{b:1});A(r.L.some(e=>e.k==='buff'&&e.who===0&&e.what==='bite'&&e.n===1));
+r=play('para5','tusk2',{b:1});A(r.L.some(e=>e.k==='form'&&e.z==='GGGG'));A.equal(r.s.p[0].hp,r.s.p[0].max);
+r=play('tin4','tusk2',{torn:['a','b','c','d','e']});A(r.L.some(e=>e.k==='buff'&&e.what==='bite'&&e.n===2));console.log('new abilities ok')}

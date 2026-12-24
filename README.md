@@ -70,7 +70,7 @@ There are eight elements, kept in `INKS` in `sim.js` in the order they are shown
 
 `factor(a, b)` gives the damage multiplier for fangs: 2 when `a` beats `b`, a half (rounded up) when `b` beats `a`, otherwise 1. It applies to the whole strike, before wards. HP lost to card text is not changed. In a burst cost, `B` means a drop of any element.
 
-Each element has four creatures and 12 cards. Before version 9 the inks were Ember, Tide, Thorn, Dusk and Bare. The letters `E`, `T`, `H` and `D` and every card id stayed the same, so old saves load as they are.
+Each element has five creatures and 25 cards, so there are 200 in all. The digit in a card id picks the creature's color set in `art.js`. Before version 9 the inks were Ember, Tide, Thorn, Dusk and Bare. The letters `E`, `T`, `H` and `D` and every card id stayed the same, so old saves load as they are.
 
 ## Ties and shown cards
 
