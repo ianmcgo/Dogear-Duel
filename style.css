@@ -316,3 +316,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid 
 @keyframes sway{0%,100%{transform:rotate(calc((var(--i) + .4)*-.9deg))}25%,75%{transform:translateY(-.8%)}50%{transform:rotate(calc((var(--i) + .4)*.9deg))}}
 @keyframes bite{0%{transform:none;animation-timing-function:ease-out}6%{transform:translateX(-1.1em) rotate(-7deg);animation-timing-function:ease-in}9%{transform:translate(1.4em,-.5em) rotate(11deg)}11%{transform:translateX(1.7em) rotate(9deg);animation-timing-function:cubic-bezier(.3,1.5,.5,1)}20%{transform:none}35%{transform:rotateY(-13deg)}65%{transform:rotateY(13deg)}85%,100%{transform:none}}
 .calm .lean,.calm .leaf,.calm .leaf canvas{animation:none!important}
+.lockd{margin:10px 0 0;font-size:15px;line-height:1.3;color:var(--soft)}.spots .chip[aria-pressed=true]{background:#fff}.spots .lock[disabled]{opacity:.55}
+.fill{padding:16px 18px;margin-bottom:20px;max-width:640px}.fill h3{font-size:24px;display:flex;justify-content:space-between;gap:12px}.fill .two{margin-top:14px}.fill .hint{margin:12px 0 0}.fill .btn[disabled]{opacity:.45}
+.fill .gone{margin-top:12px}.fill .gone>div{justify-content:flex-start;margin:0}.fill .gone button{display:inline-flex;gap:6px;align-items:center;background:#f0e6d3;border-radius:4px 8px;min-height:44px;padding:5px 10px;font-size:15px;font-weight:700}
+.rsv{color:#fff;font-size:24px;margin:0 0 12px}.rsv small{font:800 16px/1 Nunito,sans-serif}

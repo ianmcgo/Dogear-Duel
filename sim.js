@@ -90,7 +90,7 @@ const Sim = (() => {
   const UNCOMMONS = 'kiln2 mant2 mant3 ram2 angl2 blot2 blot3 snap1 stag2 stum1 owl2 spid2 cat2 bell2 cran2 crab2 snai1 wyrm2'.split(' ');
   for (const c of CARDS) c.r = RARES.includes(c.id) ? 'R' : UNCOMMONS.includes(c.id) ? 'U' : 'C';
   const RARITY = { C: 'Common', U: 'Uncommon', R: 'Rare' };
-  const ECON = { price: 10, scrap: { C: 1, U: 2, R: 3 }, stat: 3, skill: 5, ups: 3, spot: 10, spotStep: 5, win: 20, step: 7, volume: 5, rare: .2, shiny: { three: .01, two: .1, one: .25 }, pity: 5, lossTakesRunCoins: true, packsMidRun: false };
+  const ECON = { price: 10, scrap: { C: 1, U: 2, R: 3 }, stat: 3, skill: 5, ups: 3, box: 10, boxSize: 3, slot: 15, slotStep: 5, win: 20, step: 7, volume: 5, rare: .2, shiny: { three: .01, two: .1, one: .25 }, pity: 5, lossTakesRunCoins: true, packsMidRun: false };
   const byId = Object.fromEntries(CARDS.map(c => [c.id, c]));
   const TOP = { p: 6, s: 6 };
   const SKILLS = {

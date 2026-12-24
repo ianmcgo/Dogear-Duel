@@ -8,10 +8,10 @@ A single-player card battle game played inside a pop-up storybook. It runs in th
 - In each clash, the card that costs its owner more HP is shredded for good, from the deck and the collection. If the damage is equal, both sides roll dice to save their card.
 - A duelist with no HP or no cards left loses.
 - Each win pays coins. Cash out to bank them, or go on to the next rival. Losing a duel ends the run and forfeits the coins from that run.
-- Between duels, refill the deck to 15 from the collection. Between runs, the vending machine sells packs of two commons and one uncommon (4 in 5) or rare (1 in 5) for banked coins. A deck holds up to 3 copies of a card.
+- The deck is locked during a run. Between duels, fill it back to 15 with cards picked from the reserve box, or with random cards from the collection. Between runs, the vending machine sells packs of two commons and one uncommon (4 in 5) or rare (1 in 5) for banked coins. A deck holds up to 3 copies of a card.
 - Shred duplicates in the collection for scraps: 1 for a common, 2 for an uncommon, 3 for a rare. Spend 3 scraps to improve a random stat on one copy, or 5 to add a random ability. A copy takes 3 upgrades, one of them an ability, and is named after them, like "Hop In of Power 2 and Speed".
 - If you can't refill the deck, the run ends and you keep its coins. If a run leaves you short of a deck, you get 5 free packs.
-- You start with one deck spot. The next costs 10 coins, and each one after that costs 5 more.
+- You have one active deck. A reserve box costs 10 coins and holds 3 cards. Each extra space costs 15 coins, then 20, then 25, and so on. Pack both between runs.
 
 Prices, payouts and the loss rule are in `ECON` in `sim.js`. Set `lossTakesRunCoins` to `false` to keep coins after a loss, or `packsMidRun` to `true` to let the vending machine open during a run.
 
@@ -63,3 +63,7 @@ Each pack rolls once, with the odds in `ECON.shiny`: 1% three shiny cards (a God
 ## Ties and shown cards
 
 When a clash deals equal damage, each side rolls dice for its card: 1 for a common, 2 for an uncommon, 3 for a rare, plus 1 for a shiny. One die at `RULES.safe` or more saves the card. Each round, both sides also roll a d4 and show that many random cards from their hand. The AI only looks at the cards the player shows.
+
+## Reserve box
+
+`save.box` is the number of spaces (0 when not bought) and `save.hold` lists its cards. A copy can be in the deck or the box, not both. Prices are in `ECON` (`box`, `boxSize`, `slot`, `slotStep`). `oneDeck()` moves saves from before version 8 to one deck and refunds bought deck spots. `RES=6 node tests/camp.js` simulates a bigger box.
