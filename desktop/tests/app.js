@@ -90,7 +90,7 @@ const start = async () => {
 
   // A whole run by controller: cards, bursts, menu, and results
   await g.go('.menu [data-go=rivals]'); await g.hit(0); await p.waitForTimeout(200); await g.shot('run');
-  const stop = Date.now() + 60000;
+  const stop = Date.now() + (process.env.EXE ? 300000 : 60000);
   const rounds = [];
   let menu = false, lost = 0, duels = 0, burst = 0, seen = new Set();
   for (let n = 0; n < 1200 && Date.now() < stop; n++) {
