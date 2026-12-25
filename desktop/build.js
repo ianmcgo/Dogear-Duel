@@ -23,7 +23,7 @@ for (const [id, name] of Object.entries(FONTS)) {
 }
 fs.writeFileSync(path.join(to, 'fonts', 'fonts.css'), css);
 
-let html = fs.readFileSync(path.join(to, 'index.html'), 'utf8');
+let html = fs.readFileSync(path.join(to, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 html = html.replace(/<link rel="preconnect"[^>]*>\n/, '').replace(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]*>/, '<link rel="stylesheet" href="fonts/fonts.css">');
 html = html.replace('<link rel="stylesheet" href="style.css">', '$&\n<link rel="stylesheet" href="desktop.css">').replace('<script type="module" src="game.js">', '<script src="achievements.js"></script>\n<script src="pad.js"></script>\n$&');
 if (!html.includes('desktop.css') || !html.includes('pad.js')) throw Error('index.html changed, so the desktop files were not added');
