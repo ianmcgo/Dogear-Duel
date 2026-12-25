@@ -32,7 +32,9 @@ const NEWS = [
 ];
 const KEY = 'dogear.v2', BOXMAX = 99;
 const rnd = Math.random;
-const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+// The Windows app (desktop/) sets this and keeps the save in a file. In a browser it is undefined.
+const Desk = globalThis.desktop;
+const read = k => { try { return JSON.parse(Desk ? (k === KEY ? Desk.loaded : null) : localStorage.getItem(k)); } catch (e) { return null; } };
 const old = read('dogear.v1');
 const newTale = () => ({ won: 0, shred: 0, lost: 0, secs: 0 });
 const newBook = (keep = {}) => {
@@ -83,7 +85,11 @@ const tidy = () => {
   save.hold = save.hold.filter((id, i) => byId[id] && i < save.box && inDeck(save.hold.slice(0, i), id) + inDeck(save.decks[0], id) < (save.own[id] || 0));
 };
 tidy();
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
+const store = () => {
+  if (Desk) globalThis.Trophies.check(save);
+  if (Desk) return void Desk.save(JSON.stringify(save)).then(ok => { if (!ok) toast("Couldn't write your saved game. Check that your disk isn't full."); });
+  try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {}
+};
 store();
 
 const boxPrice = () => save.box ? ECON.slot + ECON.slotStep * (save.box - ECON.boxSize) : ECON.box;
@@ -218,6 +224,7 @@ function apply() {
 }
 
 const links = () => { const l = LINKS.filter(x => /^https:\/\//.test(x.url)); return l.length ? `<nav class="links" aria-label="Links">${l.map(x => `<a class="panel" href="${encodeURI(x.url)}" target="_blank" rel="noopener">${x.name}</a>`).join('')}</nav>` : ''; };
+const leave = Desk ? '<button class="btn" data-exit>Quit</button>' : '';
 let parade = 0;
 let begun = false;
 function title() {
@@ -225,7 +232,7 @@ function title() {
   Sound.play('title');
   const word = 'Dogear Duel';
   html(app, `<main class="title ${begun ? 'home' : ''}"><h1 class="logo" aria-label="${word}">${[...word].map((c, i) => c === ' ' ? '<i></i>' : `<span aria-hidden="true" style="--r:${[-5, 3, -2, 5, -4, 3, 0, -4, 4, -3, 5][i]}deg;--y:${[2, -3, 3, 0, -2, 3, 0, -2, 3, -3, 1][i]}%;--d:${.06 * i}s">${c}</span>`).join('')}</h1>
-${begun ? `<div class="foot2">${purseTag()}<nav class="menu"><button class="btn go" data-go="${save.duel ? 'resume' : 'rivals'}">${save.duel ? 'Resume duel' : save.live ? 'Continue run' : 'New run'}</button><button class="btn" data-go="shop">Vending machine${save.free ? `<i class="tick">${save.free} free</i>` : ''}</button><button class="btn" data-go="deck">Collection</button><button class="btn" data-go="set">Settings</button></nav></div>` : `<div class="foot2 front"><nav class="menu"><button class="btn go" data-begin>Start</button><button class="btn" data-import>Load</button></nav>${links()}</div>`}</main>`);
+${begun ? `<div class="foot2">${purseTag()}<nav class="menu"><button class="btn go" data-go="${save.duel ? 'resume' : 'rivals'}">${save.duel ? 'Resume duel' : save.live ? 'Continue run' : 'New run'}</button><button class="btn" data-go="shop">Vending machine${save.free ? `<i class="tick">${save.free} free</i>` : ''}</button><button class="btn" data-go="deck">Collection</button><button class="btn" data-go="set">Settings</button>${leave}</nav></div>` : `<div class="foot2 front"><nav class="menu"><button class="btn go" data-begin>Start</button><button class="btn" data-import>Load</button>${leave}</nav>${links()}</div>`}</main>`);
   arena.lift(innerWidth < 761 && innerHeight > innerWidth ? .07 : .02, 1.12); arena.scene('meadow');
   const me = parade;
   (async () => {
@@ -715,6 +722,7 @@ async function buy() {
     if (n === 1) save.fresh = [...save.fresh, id].slice(-24);
     pulls.push({ id, n });
   }
+  if (Desk) for (let i = 0; i < ids.length; i += 3) if (ids.slice(i, i + 3).every(x => byId[x].shiny)) globalThis.Trophies.earn(save, 'GOD_PACK');
   store();
   repurse(); $('#buy').disabled = true;
   const m = $('.mach');
@@ -860,21 +868,24 @@ function how() {
   modal.dataset.back = 1;
 }
 const page = document.documentElement;
-const wide = () => document.fullscreenElement || document.webkitFullscreenElement;
-const canWide = () => !!(page.requestFullscreen || page.webkitRequestFullscreen) && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const wide = () => Desk ? Desk.isFull() : document.fullscreenElement || document.webkitFullscreenElement;
+const canWide = () => !!Desk || !!(page.requestFullscreen || page.webkitRequestFullscreen) && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
 let away = 0;
 async function goWide(on) {
   if (!canWide() || !!wide() === on) return;
+  if (Desk) return Desk.setFull(on);
   try { await (on ? (page.requestFullscreen || page.webkitRequestFullscreen).call(page, { navigationUI: 'hide' }) : (document.exitFullscreen || document.webkitExitFullscreen).call(document)); }
   catch (e) { return false; }
 }
 function wideChanged() {
   const box = $('#s-full');
   if (box) box.checked = !!wide();
+  if (Desk) { save.set.full = wide(); return store(); }
   if (wide() || !save.set.full || Date.now() - away < 3000) return;
   setTimeout(() => { if (!wide() && !document.hidden) { save.set.full = false; store(); } }, 300);
 }
 for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, wideChanged);
+Desk?.onFull(wideChanged);
 function settings() {
   const s = save.set;
   open(`<h2>Settings</h2><button class="btn howb" data-go="how">How to play</button>
@@ -887,7 +898,7 @@ function settings() {
 ${canWide() ? `<label for="s-full">Fullscreen</label><input type="checkbox" id="s-full" ${wide() ? 'checked' : ''}>` : ''}
 <label for="s-calm">Less motion</label><input type="checkbox" id="s-calm" ${s.calm ? 'checked' : ''}>
 </div>
-<p class="hint">Your game saves itself in this browser. A file lets you move it.</p>
+<p class="hint">Your game saves itself ${Desk ? 'on this computer' : 'in this browser'}. A file lets you move it.</p>
 <div class="two"><button class="btn" data-export>Save to file</button>${screen === 'duel' ? '' : '<button class="btn" data-import>Load from file</button>'}</div>
 <details class="fold" name="set" id="f-news"><summary>Updates<small>Version ${VERSION}</small></summary><div class="news" tabindex="0" role="region" aria-label="Update history">${NEWS.map(n => `<h4>Version ${n.v}<small>${n.date}</small></h4><ul>${n.did.map(x => `<li>${x}</li>`).join('')}</ul>`).join('')}</div></details>
 ${links()}
@@ -970,6 +981,7 @@ function importSave() {
 }
 function loadSave() {
   if (!incoming) return;
+  if (save.ach) incoming.ach = save.ach;
   save = incoming; incoming = null; begun = true; tidy(); store(); apply();
   modal.innerHTML = ''; click('good'); title(); if (!refund()) toast('Game loaded.');
 }
@@ -981,7 +993,7 @@ function refund() {
 }
 let checked = 0;
 async function checkVersion() {
-  if ($('.fresh') || document.hidden || Date.now() - checked < 60000) return;
+  if (Desk || $('.fresh') || document.hidden || Date.now() - checked < 60000) return;
   checked = Date.now();
   try {
     const j = await (await fetch(`version.json?t=${checked}`, { cache: 'no-store' })).json();
@@ -1284,6 +1296,7 @@ function settle(r, over) {
   if (over !== 'draw') tally[over === 'a' ? 0 : 1]++;
   if (over === 'a') {
     save.tale.won++;
+    if (Desk && duel.s.p[0].hp === duel.s.p[0].max) globalThis.Trophies.earn(save, 'PERFECT');
     const mid = save.dun?.now?.k === 'f', alone = solo();
     gain = Sim.reward(save.stage, volume(), save.mode, mid);
     save.bank += gain; save.won += gain; save.wins++;
@@ -1370,11 +1383,12 @@ function route(t) {
   if ('import' in d) return importSave();
   if ('load' in d) return loadSave();
   if ('copy' in d) { const x = $('.dump'); x.select(); return navigator.clipboard?.writeText(x.value).then(() => { t.textContent = 'Copied'; }, () => toast('Select the text and copy it.')); }
+  if ('exit' in d) return Desk.quit();
   if ('refresh' in d) return refresh(t);
   if ('tut' in d) { click('good'); return tutorial(); }
   if ('skip' in d) { click('tick'); return title(); }
   if ('quit' in d) { click('tick'); modal.innerHTML = ''; return title(); }
-  if ('reset' in d) { click('no'); if (t.dataset.again) { const set = save.set; save = newBook({ set }); store(); modal.innerHTML = ''; return title(); } t.dataset.again = 1; t.textContent = 'Erase cards and coins?'; }
+  if ('reset' in d) { click('no'); if (t.dataset.again) { const set = save.set; save = newBook({ set, ...(save.ach ? { ach: save.ach } : {}) }); store(); modal.innerHTML = ''; return title(); } t.dataset.again = 1; t.textContent = 'Erase cards and coins?'; }
 }
 document.addEventListener('click', e => {
   Sound.wake();

@@ -1,0 +1,24 @@
+{
+  "name": "dogear-duel",
+  "productName": "Dogear Duel",
+  "version": "20.0.0",
+  "description": "Dogear Duel for Windows",
+  "author": "Ian McGonigal",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "prep": "node build.js",
+    "start": "node build.js && electron .",
+    "test": "node build.js && node tests/app.js",
+    "windows": "node build.js && node package.js"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@fontsource/grandstander": "^6.0.0",
+    "@fontsource/nunito": "^6.0.0",
+    "electron": "^45.8.2"
+  },
+  "dependencies": {
+    "steamworks.js": "^0.4.0"
+  }
+}

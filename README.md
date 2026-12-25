@@ -49,6 +49,29 @@ Progress is saved in the browser with `localStorage`. Settings has buttons to sa
 
 The Website and Patreon buttons on the title screen come from `LINKS` at the top of `game.js`.
 
+## Windows version for Steam
+
+`desktop/` wraps this same game in Electron. `game.js` checks `Desk` (`globalThis.desktop`), which only exists there, to save to a file, show Quit and turn off the update check. The browser never loads anything from `desktop/`.
+
+```
+cd desktop
+npm install
+npm start          # play it
+npm test           # needs Playwright
+npm run windows    # makes desktop/out/dogear-duel-steam, ready to upload
+```
+
+| File | What it does |
+|---|---|
+| `main.js`, `preload.js`, `saves.js` | The window, the save file and Steam |
+| `pad.js` | Controller support |
+| `achievements.js` | The 25 achievements and when they unlock |
+| `pictures.js` | Draws the achievement pictures and the icon, and writes the lists Steamworks imports |
+| `build.js`, `package.js` | Copy the game with its fonts, and make the Windows app |
+| `steam/` | Upload script, instructions (`START-HERE.md`) and achievement pictures |
+
+After a new version, run `npm run windows` again and upload it. The app takes its version from `VERSION` in `game.js`.
+
 ## Releasing a new version
 
 Raise `VERSION` in `game.js` and the number in `version.json` together, and add an entry at the top of `NEWS` in `game.js`. Settings shows that list to players. Open copies of the game check `version.json` and show a Refresh button when it is higher than their own.
