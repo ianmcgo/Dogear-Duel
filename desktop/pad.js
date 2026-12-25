@@ -4,7 +4,7 @@
   const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
   const DIR = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   const A = 0, B = 1, X = 2, Y = 3, START = 9, FIRST = 380, NEXT = 110;
-  const STOPS = 'button:not([disabled]),a[href],input,select,summary';
+  const STOPS = 'button:not([disabled]):not(.mn),a[href],input,select,summary'; // .mn, the duel menu, is on Start
   let on = false, last = null, place = '', editing = false, held = {}, hint = null;
 
   const scope = () => $('#modal').childElementCount ? $('#modal') : $('#app');

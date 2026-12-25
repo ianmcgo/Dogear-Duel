@@ -15,10 +15,10 @@ const disk = () => JSON.parse(fs.readFileSync(file, 'utf8'));
   A.throws(() => saves.write(f, 'nope'));
 }
 
-let running = null, out = '';
+let running = null;
 const start = async () => {
   const app = await _electron.launch({ executablePath: process.env.EXE || require('electron'), args: [...(process.env.EXE ? [] : [path.join(__dirname, '..')]), '--no-sandbox', ...(process.env.FLAT ? ['--disable-gpu', '--disable-3d-apis'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])], env: { ...process.env, DOGEAR_DATA: dir } });
-  running = app; app.process().stdout.on('data', d => { out += d; }); app.process().stderr.on('data', d => { out += d; });
+  running = app;
   const p = await app.firstWindow(), web = [];
   p.setDefaultTimeout(8000);
   p.on('pageerror', e => { console.log('ERR', e.message); process.exitCode = 1; });
@@ -104,13 +104,18 @@ const start = async () => {
       lost = 0; await g.hit(15, n % 3); await g.hit(0);
       if (!duels++) await g.shot('duel');
       if (await p.$('.act [data-play=burst]:not([disabled])')) { burst++; await g.hit(2); } else await g.hit(0);
-      A((await p.evaluate(() => __qa.state().busy)) || (await p.$('#modal .dlg')), 'the card was played');
+      const then = await p.evaluate(() => ({ ...__qa.state(), modal: !!document.querySelector('#modal .dlg'), focus: document.activeElement.outerHTML.slice(0, 160), act: document.querySelector('.act')?.textContent }));
+      A(then.busy || then.modal || then.screen !== 'duel' || then.round > s.round, 'the card was not played: ' + JSON.stringify(then));
       rounds.push(s.round);
     } else { if (await p.$('[data-settle]:not([disabled])')) await g.go('[data-settle]'); await g.hit(0); }
     await p.waitForTimeout(60);
   }
   const end = disk(); console.log('rounds', rounds.length, 'bursts', burst, 'wins', end.wins, 'losses', end.losses, 'screens', [...seen].join(' | '), 'achievements', end.ach.join());
   A(end.wins + end.losses > 0, 'a duel was finished'); A(end.ach.includes(end.wins ? 'FIRST_WIN' : 'FIRST_LOSS')); await g.shot('over');
+
+  // Steam isn't running here, but its library must have loaded.
+  const steam = await g.app.evaluate(() => { try { process.mainModule.require('steamworks.js').init(); return 'connected'; } catch (e) { return String(e.message || e); } });
+  console.log('Steam says:', steam); A(!/Cannot find module|module could not be found|not a valid Win32/.test(steam));
 
   // A mouse takes over again, links stay out of the game, nothing came from the web
   await p.mouse.move(300, 300); await p.mouse.move(320, 310); A(!await p.evaluate(() => document.body.classList.contains('pad')));
@@ -121,7 +126,5 @@ const start = async () => {
   g = await start(); p = g.p; A.equal(JSON.stringify(await p.evaluate(() => __qa.save())), before);
   await p.waitForTimeout(300); A(!await p.$('.trophy'), 'achievements show only once');
   const shut = new Promise(ok => g.app.on('close', ok)); await p.click('[data-exit]').catch(() => {}); await shut;
-  // Steam isn't running here, but its library must have loaded.
-  console.log(out.split('\n').filter(l => /steam/i.test(l)).slice(0, 4).join('\n')); A(!/Cannot find module|specified module could not be found/.test(out));
   console.log('desktop app OK');
 })().catch(async e => { console.log('FAIL', e.stack.slice(0, 900)); await running?.close().catch(() => {}); process.exit(1); });
