@@ -114,7 +114,7 @@ const start = async () => {
   A(end.wins + end.losses > 0, 'a duel was finished'); A(end.ach.includes(end.wins ? 'FIRST_WIN' : 'FIRST_LOSS')); await g.shot('over');
 
   // Steam isn't running here, but its library must have loaded.
-  const steam = await g.app.evaluate(() => { try { process.mainModule.require('steamworks.js').init(); return 'connected'; } catch (e) { return String(e.message || e); } });
+  const steam = await g.app.evaluate(({ app }) => { try { process.mainModule.require(app.getAppPath() + '/node_modules/steamworks.js').init(); return 'connected'; } catch (e) { return String(e.message || e); } });
   console.log('Steam says:', steam); A(!/Cannot find module|module could not be found|not a valid Win32/.test(steam));
 
   // A mouse takes over again, links stay out of the game, nothing came from the web
