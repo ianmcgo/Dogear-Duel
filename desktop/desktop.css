@@ -1,0 +1,12 @@
+/* Only the Windows app loads this. */
+.maker{margin:0;text-align:center;font:800 17px/1.2 var(--disp)}.title .maker{padding:9px 18px 6px;border-radius:14px;background:rgba(255,250,240,.88)}.dlg .maker{margin:14px 0 0;color:var(--soft)}.fin .maker{margin:18px 0}
+.sett:has(.fold[open])>.maker{display:none}
+body.pad{cursor:none}body.pad *{cursor:none!important}
+body.pad :is(button,a,input,select,summary):focus{outline:4px solid var(--gold);outline-offset:3px;box-shadow:0 0 0 3px var(--ink)}
+body.pad .editing{outline-color:var(--red)!important}
+.padhint{position:fixed;left:14px;bottom:10px;z-index:30;padding:5px 12px;border-radius:14px;background:rgba(43,34,48,.82);color:#fff;font:800 14px/1.5 Nunito,sans-serif;pointer-events:none}
+.padhint i{display:inline-block;min-width:1.55em;margin:0 5px 0 8px;border-radius:1em;background:#fffaf0;color:#2b2230;font-style:normal;text-align:center}.padhint i:first-child{margin-left:0}
+.trophy{position:fixed;left:0;right:0;top:12px;margin:auto;width:fit-content;z-index:40;display:flex;gap:12px;align-items:center;padding:10px 18px 10px 10px;max-width:360px;pointer-events:none;animation:trophy 4.2s both}
+.trophy img{width:64px;height:64px;border-radius:8px}.trophy small,.trophy b,.trophy span{display:block}.trophy small{color:var(--red);font-weight:800}.trophy b{font:800 20px/1.1 var(--disp)}.trophy span{font-size:14px}
+@keyframes trophy{0%,100%{transform:translateY(-150%)}8%,92%{transform:none}}
+.calm .trophy{animation:none}
