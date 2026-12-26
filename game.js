@@ -223,7 +223,7 @@ function apply() {
   arena.setCalm(!!save.set.calm); arena.setSpeed(+save.set.speed);
 }
 
-const links = () => { const l = LINKS.filter(x => /^https:\/\//.test(x.url)); return l.length ? `<nav class="links" aria-label="Links">${l.map(x => `<a class="panel" href="${encodeURI(x.url)}" target="_blank" rel="noopener">${x.name}</a>`).join('')}</nav>` : ''; };
+const links = () => { if (Desk) return '<p class="maker">made by Cabal Coffers Gaming</p>'; const l = LINKS.filter(x => /^https:\/\//.test(x.url)); return l.length ? `<nav class="links" aria-label="Links">${l.map(x => `<a class="panel" href="${encodeURI(x.url)}" target="_blank" rel="noopener">${x.name}</a>`).join('')}</nav>` : ''; };
 const leave = Desk ? '<button class="btn" data-exit>Quit</button>' : '';
 let parade = 0;
 let begun = false;

@@ -1,4 +1,6 @@
 /* Only the Windows app loads this. */
+.maker{margin:0;text-align:center;font:800 17px/1.2 var(--disp)}.title .maker{padding:9px 18px 6px;border-radius:14px;background:rgba(255,250,240,.88)}.dlg .maker{margin:14px 0 0;color:var(--soft)}.fin .maker{margin:18px 0}
+.sett:has(.fold[open])>.maker{display:none}
 body.pad{cursor:none}body.pad *{cursor:none!important}
 body.pad :is(button,a,input,select,summary):focus{outline:4px solid var(--gold);outline-offset:3px;box-shadow:0 0 0 3px var(--ink)}
 body.pad .editing{outline-color:var(--red)!important}

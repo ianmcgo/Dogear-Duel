@@ -50,7 +50,8 @@ const start = async () => {
 (async () => {
   let g = await start(), { p } = g;
   A.deepEqual(await p.evaluate(() => Promise.all(['800 20px Grandstander', '600 20px Grandstander', '800 20px Nunito', '600 16px Nunito'].map(f => document.fonts.load(f).then(a => a.length)))), [1, 1, 1, 1]);
-  await g.hit(13); await g.shot('front');
+  const maker = async () => { A.equal(await p.textContent('.maker'), 'made by Cabal Coffers Gaming'); A(await p.isVisible('.maker')); A(!await p.$('a[href]')); };
+  await maker(); await g.hit(13); await g.shot('front');
   await g.go('[data-begin]'); await g.hit(0);
   A.equal(await p.textContent('.dlg h2'), 'New here?');
   await g.shot('newhere'); // The tutorial by controller. Its last round needs a Burst, which is X.
@@ -64,7 +65,7 @@ const start = async () => {
   A(await p.isVisible('[data-exit]')); await g.shot('menu');
 
   // Settings: slider, menu, fold, fullscreen, back
-  await g.go('.menu [data-go=set]'); await g.hit(0); await p.waitForSelector('.sett');
+  await g.go('.menu [data-go=set]'); await g.hit(0); await p.waitForSelector('.sett'); await maker(); await g.shot('made-by');
   await g.go('#f-audio summary'); await g.hit(0); await g.go('#s-music'); await g.hit(14, 3); A.equal(disk().set.music, 40);
   await g.go('#s-speed'); await g.hit(0); await g.hit(13); await g.shot('settings'); await g.hit(0); A.equal(disk().set.speed, 1.6);
   A.match(await p.textContent('.sett'), /on this computer/);
@@ -125,6 +126,11 @@ const start = async () => {
   // Closing and opening again keeps the game, and Quit quits
   g = await start(); p = g.p; A.equal(JSON.stringify(await p.evaluate(() => __qa.save())), before);
   await p.waitForTimeout(300); A(!await p.$('.trophy'), 'achievements show only once');
+  // The ending by controller, with the credits in the middle
+  await p.evaluate(() => { __qa.save().fin = { won: 14, shred: 63, lost: 41, secs: 4320, coins: 412, vol: 1, team: [] }; });
+  await g.go('[data-begin]'); await g.hit(0); await p.waitForTimeout(600); await g.hit(0); await p.waitForSelector('.fin.roll');
+  A.equal(await p.textContent('.fin .maker'), 'made by Cabal Coffers Gaming'); A(!await p.$('a[href]')); await p.waitForTimeout(600); await g.shot('credits');
+  await g.hit(0); await p.waitForTimeout(600); await g.hit(0); await p.waitForSelector('.title.home');
   const shut = new Promise(ok => g.app.on('close', ok)); await p.click('[data-exit]').catch(() => {}); await shut;
   console.log('desktop app OK');
 })().catch(async e => { console.log('FAIL', e.stack.slice(0, 900)); await running?.close().catch(() => {}); process.exit(1); });

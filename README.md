@@ -47,7 +47,7 @@ Then open http://localhost:8123/
 
 Progress is saved in the browser with `localStorage`. Settings has buttons to save the game to a JSON file and load it back.
 
-The Website and Patreon buttons on the title screen come from `LINKS` at the top of `game.js`.
+The Website and Patreon buttons on the title screen come from `LINKS` at the top of `game.js`. The Windows version shows "made by Cabal Coffers Gaming" instead and has no links.
 
 ## Windows version for Steam
 
